@@ -16,6 +16,8 @@ import "./style.css";
 type Result = ReportFields & {
   market: Market | null;
   id: string;
+  revision: string;
+  request: string;
   plan: { questions: string[]; role: string; location: string };
   warning?: string;
   jobs: { title: string; company: string; location: string; url: string }[];
@@ -28,6 +30,20 @@ function App() {
   const [error, setError] = useState("");
   const paused = !!result?.plan.questions.length;
   useEffect(() => {
+    const key = sessionStorage.getItem("scout.run");
+    if (key) {
+      setBusy(true);
+      fetch("/api/research/" + encodeURIComponent(key))
+        .then(async (r) => {
+          const data = await r.json();
+          if (!r.ok)
+            throw Error(data.detail || "Could not recover this search.");
+          setResult(data);
+          setQuery(data.request);
+        })
+        .catch((e) => setError(e.message))
+        .finally(() => setBusy(false));
+    }
     fetch("/api/status")
       .then((r) => r.json())
       .then((d) => setSource(d.source))
@@ -42,7 +58,10 @@ function App() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ request: query.trim() }),
+          body: JSON.stringify({
+            request: query.trim(),
+            revision: paused ? result?.revision : undefined,
+          }),
         },
       );
       const d = await r.json();
@@ -53,6 +72,7 @@ function App() {
             : "Check your request and retry.",
         );
       setResult(d);
+      sessionStorage.setItem("scout.run", d.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Connection failed");
     } finally {
@@ -69,6 +89,7 @@ function App() {
         <button
           disabled={busy}
           onClick={() => {
+            sessionStorage.removeItem("scout.run");
             setResult(undefined);
             setQuery("");
             setError("");

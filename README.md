@@ -24,7 +24,7 @@ and do not measure the entire market.
 
 With all three credentials in backend/.env, restart the backend to enable the
 experimental OpenAI and Adzuna integration. Requests can incur provider charges.
-Keep this prototype local. Threads live in memory and expire on restart.
+Keep this prototype local. Run a single API worker. See persistence details below.
 
 LangGraph routes intake to clarification or search. Clarification interrupts,
 then resumes with a full revised request on the original thread. Live searches
@@ -64,3 +64,47 @@ in seven days trigger Hard to fill. Fewer than 10 employers and fewer than
 five recent postings trigger Favourable. Remaining runs are Competitive.
 These uncalibrated demand proxies are sensitive to API sampling and search scope.
 Downloads include the original request, clarification answers and source URLs.
+
+## System design
+
+Scout is a modular monolith. Each request can finish or pause in a single
+API call. This keeps deployment small and makes graph routing easy to inspect.
+
+```mermaid
+flowchart TD
+  UI[React · tab session] --> API[FastAPI · main.py]
+  API --> R[Run ownership and capacity · runs.py]
+  R --> G[LangGraph · workflow.py]
+  G <--> DB[(SQLite checkpoints)]
+  G --> I[Intake]
+  I -->|Ambiguous| Q[Interrupt for clarification]
+  Q -->|Revised request| I
+  I -->|Clear| F[Search and deduplicate]
+  F <--> P[Jobs API · providers.py]
+  F -->|Thin live sample · up to two expansions| F
+  F --> A[Batch extraction and statistics · market.py]
+  A --> B[Validated brief · brief.py]
+  B --> API
+```
+
+- POST /api/research creates a random thread. GET /api/research/{id}
+  returns its latest paused or completed state. The browser stores the ID in
+  sessionStorage. Refresh after upgrading the client and start a new run for
+  any session created before SQLite was introduced.
+- POST /api/research/{id}/resume takes request and revision from the paused
+  interaction. A single owner checks the revision and executes the graph.
+  Concurrent or stale answers return 409. Independent runs share four slots.
+  Saturation returns 503. The lock protects admission only, so network calls
+  from unrelated threads can overlap.
+- A transient provider error allows two additional transport attempts with
+  backoff. Long Retry-After values stop retries. Search expansion separately
+  changes the query. A failed fetch keeps earlier results and adds a warning.
+- SQLite saves requests, answers, posting data and reports in backend/scout.sqlite3.
+  New search clears the tab pointer only. Data persists until manually removed.
+  To reset local history, stop the server and remove that database and its
+  matching WAL and SHM files. Do not share checkpoint files or run IDs.
+- A crash during an in-flight call can require a fresh search. Requests are
+  synchronous and unauthenticated. Before public hosting, enforce user ownership,
+  retention limits and per-user quotas. For multiple workers, move checkpoints
+  and run ownership to a shared database with atomic revision checks and use
+  a durable worker queue for long jobs.

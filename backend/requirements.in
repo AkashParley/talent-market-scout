@@ -6,3 +6,4 @@ langchain-openai
 python-dotenv
 httpx
 pytest
+langgraph-checkpoint-sqlite
