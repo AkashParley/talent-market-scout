@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import logging
+from math import ceil
 import sqlite3
 from threading import Lock, BoundedSemaphore
 
@@ -10,7 +11,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 import workflow
 from brief import Brief, Exchange, Insight, Notes, Advice, Outlook
-from market import Market, Evidence
+from market import Market, Evidence, BATCH_SIZE
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +62,8 @@ class Runs:
                 self.slots.release()
 
     def execute(self, key, request=None, revision=None, review=False, notify=None):
-        config = {"configurable": {"thread_id": key}}
+        config = {"configurable": {"thread_id": key}, "max_concurrency": 3}
+        completed = total = 0
         with self.claim(key):
             if revision is not None or request is None:
                 snapshot = self.graph.get_state(config)
@@ -102,6 +104,7 @@ class Runs:
                                 notify("Search stopped. Checking available evidence…")
                             else:
                                 count = len(batch["jobs"])
+                                total = ceil(count / BATCH_SIZE)
                                 action = (
                                     "Expanding search"
                                     if workflow.route(batch) == "fetch"
@@ -109,6 +112,12 @@ class Runs:
                                 )
                                 notify(
                                     f"Round {batch['attempts']} · {count} unique matches. {action}…"
+                                )
+                        if "extract_skills" in update:
+                            completed += 1
+                            if total > 1:
+                                notify(
+                                    f"Skills extracted for {completed} of {total} batches"
                                 )
                         if "analysis" in update:
                             notify("Analysis complete. Writing the brief…")

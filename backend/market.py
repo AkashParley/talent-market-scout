@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from html import unescape
+from typing import TypedDict
 from statistics import median, quantiles
 
 from pydantic import BaseModel, Field
@@ -178,48 +179,79 @@ def rank(groups):
     ]
 
 
+BATCH_SIZE = 20
+
+
+class BatchResult(TypedDict):
+    rows: dict[int, list[str]]
+    fallback: bool
+
+
+def documents(jobs):
+    """Keep the original one-based posting IDs across all batches."""
+    for start in range(0, len(jobs), BATCH_SIZE):
+        yield {
+            i: j["title"]
+            + " "
+            + unescape(re.sub("<[^>]*>", " ", j.get("description") or ""))[:3000]
+            for i, j in enumerate(jobs[start : start + BATCH_SIZE], start + 1)
+        }
+
+
+def extract_batch(docs, llm=None) -> BatchResult:
+    rows = extract(docs, llm)
+    fallback = rows is None
+    if fallback:
+        rows = extract(docs, None)
+    return {
+        "rows": {i: sorted(names) for i, names in rows.items()},
+        "fallback": fallback,
+    }
+
+
 def analyse(jobs, country, llm=None):
+    """Sequential reference for comparing results across execution strategies."""
+    return aggregate(jobs, country, [extract_batch(d, llm) for d in documents(jobs)])
+
+
+def aggregate(jobs, country, batches: list[BatchResult]):
+    rows = {}
+    for batch in batches:
+        if rows.keys() & batch["rows"].keys():
+            raise ValueError("Duplicate source IDs in analysis")
+        rows.update(batch["rows"])
+    if set(rows) != set(range(1, len(jobs) + 1)):
+        raise ValueError("Analysis does not cover the source list")
+    failed = sum(b["fallback"] for b in batches)
     skills, employers = defaultdict(list), defaultdict(list)
     currency = CURRENCIES.get(country)
     salaries = {}
     recent = []
-    dated = failed = 0
+    dated = 0
     now = datetime.now(timezone.utc)
-    for start in range(0, len(jobs), 20):
-        docs = {}
-        for i, j in enumerate(jobs[start : start + 20], start + 1):
-            docs[i] = (
-                j["title"]
-                + " "
-                + unescape(re.sub("<[^>]*>", " ", j.get("description") or ""))[:3000]
+    for i, j in enumerate(jobs, 1):
+        for skill in rows[i]:
+            skills[skill].append(i)
+        company = j["company"].strip()
+        if company:
+            employers[company].append(i)
+        pay = annual_pay(j, currency)
+        if pay is not None:
+            salaries[i] = pay
+        date = j.get("created")
+        try:
+            dt = (
+                datetime.fromtimestamp(date, timezone.utc)
+                if isinstance(date, (int, float))
+                else datetime.fromisoformat(date)
             )
-            company = j["company"].strip()
-            if company:
-                employers[company].append(i)
-            pay = annual_pay(j, currency)
-            if pay is not None:
-                salaries[i] = pay
-            date = j.get("created")
-            try:
-                dt = (
-                    datetime.fromtimestamp(date, timezone.utc)
-                    if isinstance(date, (int, float))
-                    else datetime.fromisoformat(date)
-                )
-                age = now - dt
-                if age.days >= 0:
-                    dated += 1
-                    if age.days < 7:
-                        recent.append(i)
-            except (ValueError, TypeError, OverflowError, OSError):
-                pass
-        rows = extract(docs, llm)
-        if rows is None:
-            failed += 1
-            rows = extract(docs, None)
-        for i in sorted(rows):
-            for skill in rows[i]:
-                skills[skill].append(i)
+            age = now - dt
+            if age.days >= 0:
+                dated += 1
+                if age.days < 7:
+                    recent.append(i)
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
     values = list(salaries.values())
     quartiles = (
         quantiles(values, n=4, method="inclusive")[::2] if len(values) >= 4 else []

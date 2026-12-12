@@ -36,12 +36,21 @@ Test with `cd backend && .venv/bin/python -m pytest`. Check the frontend with
 
 ## Market analysis
 
-The analysis node processes 20 postings at a time using titles and the first
+LangGraph sends batches of up to 20 postings to skill extraction workers.
+Each worker reads titles and the first
 3,000 description characters. Live mode requests verbatim skills, checks them
 against source text and falls back to keyword matching after two failed attempts.
 A mention need not be a hiring requirement. Expand skills to inspect source IDs.
 Support labels use fewer than 15, 15–49 and 50+ observations to flag small samples.
 These heuristic labels do not measure statistical significance or representativeness.
+
+Each run permits three concurrent tasks. A shared semaphore caps extraction
+at four concurrent calls across the process. An additive state reducer collects
+batch results. The analysis node rejects duplicate or missing source IDs, then
+computes statistics once in original posting order. Approved searches stream
+batch completions when multiple batches are present. The 201-posting test
+uses controlled data because the current Adzuna adapter requests up to 50
+postings per round and makes at most three rounds.
 
 Pay uses non-predicted, positive local amounts with known country currency.
 Adzuna bounds are treated as annual. Only explicitly marked hourly records
@@ -65,6 +74,8 @@ five recent postings trigger Favourable. Remaining runs are Competitive.
 These uncalibrated demand proxies are sensitive to API sampling and search scope.
 Downloads include the original request, clarification answers and source URLs.
 
+See the [one-page design write-up](docs/writeup.md) for trade-offs and limitations.
+
 ## System design
 
 Scout is a modular monolith. Each request can finish or pause in a single
@@ -84,7 +95,9 @@ flowchart TD
   I -->|Clear and review off| F
   F <--> P[Jobs API · providers.py]
   F -->|Thin live sample · up to two expansions| F
-  F --> A[Batch extraction and statistics · market.py]
+  F -->|Send one task per batch| E[Extract skills in parallel]
+  E --> A[Validate source IDs and aggregate statistics]
+  F -->|No matches| A
   A --> B[Validated brief · brief.py]
   B --> API
 ```

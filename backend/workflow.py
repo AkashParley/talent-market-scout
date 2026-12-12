@@ -1,8 +1,10 @@
 from brief import Brief, Exchange, build_brief
-from market import Market, analyse
+from market import Market, BatchResult, documents, aggregate, extract_batch
 import os
 import re
-from typing import TypedDict
+from typing import TypedDict, Annotated
+import operator
+from threading import BoundedSemaphore
 
 
 import httpx
@@ -13,7 +15,7 @@ from langchain.tools import tool
 from langchain_openai import ChatOpenAI
 
 from langgraph.graph import START, END, StateGraph
-from langgraph.types import interrupt
+from langgraph.types import interrupt, Send
 from pydantic import BaseModel, Field
 
 load_dotenv()
@@ -37,6 +39,7 @@ class State(TypedDict, total=False):
     attempts: int
     jobs: list[dict]
     warning: str
+    batches: Annotated[list[BatchResult], operator.add]
     market: Market
     review: bool
     approved: bool
@@ -211,9 +214,27 @@ def route(s: State):
     return "analysis"
 
 
+# Limit provider calls across runs as well as within a single graph.
+extraction_slots = BoundedSemaphore(4)
+
+
+def dispatch(s: State):
+    if route(s) == "fetch":
+        return "fetch"
+    return [
+        Send("extract_skills", docs) for docs in documents(s.get("jobs", []))
+    ] or "analysis"
+
+
+def extract_skills(docs: dict[int, str]):
+    with extraction_slots:
+        batch = extract_batch(docs, model() if live else None)
+    return {"batches": [batch]}
+
+
 def analysis(s: State):
     jobs = s.get("jobs", [])
-    market = analyse(jobs, s["plan"].country, model() if live else None)
+    market = aggregate(jobs, s["plan"].country, s.get("batches", []))
     if not live or len(jobs) < 30 or s.get("warning"):
         for skill in market.skills:
             skill.confidence = "Low"
@@ -225,7 +246,7 @@ def report(s: State):
 
 
 builder = StateGraph(State)
-for node in (intake, clarify, approval, fetch, analysis, report):
+for node in (intake, clarify, approval, fetch, extract_skills, analysis, report):
     builder.add_node(node)
 builder.add_edge(START, "intake")
 builder.add_conditional_edges(
@@ -235,6 +256,9 @@ builder.add_conditional_edges(
 )
 builder.add_edge("clarify", "intake")
 builder.add_edge("approval", "fetch")
-builder.add_conditional_edges("fetch", route, ["fetch", "analysis"])
+builder.add_conditional_edges(
+    "fetch", dispatch, ["fetch", "extract_skills", "analysis"]
+)
+builder.add_edge("extract_skills", "analysis")
 builder.add_edge("analysis", "report")
 builder.add_edge("report", END)
