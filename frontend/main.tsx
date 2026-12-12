@@ -1,3 +1,4 @@
+import { BriefPanel, type ReportFields } from "./BriefPanel";
 import { MarketPanel, type Market } from "./MarketPanel";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,7 +13,7 @@ import {
 import "@fontsource-variable/inter";
 import "./style.css";
 
-type Result = {
+type Result = ReportFields & {
   market: Market | null;
   id: string;
   plan: { questions: string[]; role: string; location: string };
@@ -87,7 +88,7 @@ function App() {
           {paused
             ? "Refine your search"
             : result
-              ? "Matching jobs"
+              ? "Market research"
               : "Who are you hiring?"}
         </h1>
         {paused ? (
@@ -153,6 +154,7 @@ function App() {
                 </p>
               )
             )}
+            <BriefPanel brief={result.brief} markdown={result.markdown} />
             {result.market && result.jobs.length > 0 && (
               <MarketPanel
                 key={result.id}

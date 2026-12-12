@@ -29,7 +29,7 @@ Keep this prototype local. Threads live in memory and expire on restart.
 LangGraph routes intake to clarification or search. Clarification interrupts,
 then resumes with a full revised request on the original thread. Live searches
 expand the time window twice if fewer than 30 unique postings are found.
-The final narrative brief and exports are pending.
+The report node produces a validated brief and Markdown export.
 
 Test with `cd backend && .venv/bin/python -m pytest`. Check the frontend with
 `cd frontend && npm run build`.
@@ -48,3 +48,19 @@ Adzuna bounds are treated as annual. Only explicitly marked hourly records
 are scaled by 2,080, and the current API adapter supplies no period override.
 Use the midpoint or the single available bound. Inclusive quartiles require
 four usable postings. Usable pay coverage may understate disclosure.
+
+## Brief and downloads
+
+JSON and Markdown use the same Pydantic brief. In live mode the model selects
+a finding and skills by index. Templates keep numbers tied to the data.
+The title comes from the search plan. The suggested annual band uses the middle
+half only with at least 15 usable pay observations and 25% coverage to reduce
+sensitivity to a few outliers. These are prototype thresholds.
+
+Preview, partial and under-30 samples cap confidence at Low. For these runs
+or less than half dated, Competitive is a required-category placeholder and
+cannot support a hiring decision. Otherwise 25+ employers and 30+ postings
+in seven days trigger Hard to fill. Fewer than 10 employers and fewer than
+five recent postings trigger Favourable. Remaining runs are Competitive.
+These uncalibrated demand proxies are sensitive to API sampling and search scope.
+Downloads include the original request, clarification answers and source URLs.
