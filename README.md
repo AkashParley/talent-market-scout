@@ -29,7 +29,22 @@ Keep this prototype local. Threads live in memory and expire on restart.
 LangGraph routes intake to clarification or search. Clarification interrupts,
 then resumes with a full revised request on the original thread. Live searches
 expand the time window twice if fewer than 30 unique postings are found.
-Batch analysis, evidence validation and report generation are pending.
+The final narrative brief and exports are pending.
 
 Test with `cd backend && .venv/bin/python -m pytest`. Check the frontend with
 `cd frontend && npm run build`.
+
+## Market analysis
+
+The analysis node processes 20 postings at a time using titles and the first
+3,000 description characters. Live mode requests verbatim skills, checks them
+against source text and falls back to keyword matching after two failed attempts.
+A mention need not be a hiring requirement. Expand skills to inspect source IDs.
+Support labels use fewer than 15, 15–49 and 50+ observations to flag small samples.
+These heuristic labels do not measure statistical significance or representativeness.
+
+Pay uses non-predicted, positive local amounts with known country currency.
+Adzuna bounds are treated as annual. Only explicitly marked hourly records
+are scaled by 2,080, and the current API adapter supplies no period override.
+Use the midpoint or the single available bound. Inclusive quartiles require
+four usable postings. Usable pay coverage may understate disclosure.

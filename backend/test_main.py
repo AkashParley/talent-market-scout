@@ -28,4 +28,4 @@ def test_clear(monkeypatch):
 def test_retry_limit(monkeypatch):
     monkeypatch.setattr(main,"live",True)
     assert main.route(dict(jobs=[],attempts=2)) == "fetch"
-    assert main.route(dict(jobs=[],attempts=3)) == main.END
+    assert main.route(dict(jobs=[],attempts=3)) == "analysis"

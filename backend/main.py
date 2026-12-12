@@ -1,3 +1,4 @@
+from market import Market, analyse
 import os
 import re
 from typing import TypedDict
@@ -32,6 +33,7 @@ class State(TypedDict, total=False):
     attempts: int
     jobs: list[dict]
     warning: str
+    market: Market
 
 
 def model():
@@ -114,17 +116,22 @@ def fetch(s: State):
 def route(s: State):
     if live and not s.get("warning") and len(s["jobs"]) < 30 and s["attempts"] < 3:
         return "fetch"
-    return END
+    return "analysis"
+
+
+def analysis(s: State):
+    return {"market": analyse(s.get("jobs",[]),s["plan"].country,model() if live else None)}
 
 
 builder = StateGraph(State)
-for node in (intake, clarify, fetch):
+for node in (intake, clarify, fetch, analysis):
     builder.add_node(node)
 builder.add_edge(START, "intake")
 builder.add_conditional_edges("intake", lambda s: "clarify" if s["plan"].questions else "fetch",
                               ["clarify", "fetch"])
 builder.add_edge("clarify", "intake")
-builder.add_conditional_edges("fetch", route, ["fetch", END])
+builder.add_conditional_edges("fetch", route, ["fetch", "analysis"])
+builder.add_edge("analysis", END)
 graph = builder.compile(checkpointer=MemorySaver())
 
 
@@ -150,5 +157,5 @@ def run(body: Input, run_id: str | None = None):
     except Exception:
         raise HTTPException(502, "Research failed. Check provider configuration and retry.") from None
     return dict(id=thread, plan=state["plan"], attempts=state.get("attempts",0),
-                warning=state.get("warning"), jobs=[
+                market=state.get("market"), warning=state.get("warning"), jobs=[
                     {k:j[k] for k in ("title","company","location","url")} for j in state.get("jobs",[])])
