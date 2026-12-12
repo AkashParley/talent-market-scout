@@ -1,3 +1,10 @@
+import { Terrain } from "./Terrain";
+import {
+  CodeXml,
+  ChartNoAxesColumn,
+  Layers,
+  ArrowUpRight as Open,
+} from "lucide-react";
 import { Review, readEvents, type Plan } from "./Review";
 import { BriefPanel, type ReportFields } from "./BriefPanel";
 import { MarketPanel, type Market } from "./MarketPanel";
@@ -59,6 +66,7 @@ function App() {
       setBusy(false);
     }
   }
+  const complete = !!result?.brief;
   const paused = !!result?.plan.questions.length;
   useEffect(() => {
     const key = sessionStorage.getItem("scout.run");
@@ -133,75 +141,89 @@ function App() {
           New search
         </button>
       </header>
-      <main>
-        <small>
-          {source === "Arbeitnow"
-            ? "Arbeitnow · Limited preview"
-            : source || "Connecting…"}
-        </small>
-        <h1>
-          {reviewing
-            ? "Review search plan"
-            : paused
-              ? "Refine your search"
-              : result
-                ? "Market research"
-                : "Who are you hiring?"}
-        </h1>
-        {reviewing && result ? (
-          <Review
-            key={result.revision}
-            live={source === "Adzuna" || !!result.plan.country}
-            plan={result.plan}
-            busy={busy}
-            approve={approve}
-          />
-        ) : (
-          <>
-            {paused ? (
-              <>
-                {result.plan.questions.map((q) => (
-                  <p key={q}>{q}</p>
-                ))}
-                <p>Update the full request below with your answer.</p>
-              </>
-            ) : (
-              <p>Enter a job title and location to explore recent postings.</p>
+      <main className={complete ? "dashboard" : ""}>
+        <div className="hero">
+          {!complete && <Terrain />}
+          <div className="intro">
+            <small>
+              {source === "Arbeitnow"
+                ? "Arbeitnow · Limited preview"
+                : source || "Connecting…"}
+            </small>
+            <h1>
+              {reviewing
+                ? "Review search plan"
+                : paused
+                  ? "Refine your search"
+                  : result
+                    ? result.plan.role + " · " + result.plan.location
+                    : "Who are you hiring?"}
+            </h1>
+            {!complete &&
+              (reviewing && result ? (
+                <Review
+                  key={result.revision}
+                  live={source === "Adzuna" || !!result.plan.country}
+                  plan={result.plan}
+                  busy={busy}
+                  approve={approve}
+                />
+              ) : (
+                <>
+                  {paused ? (
+                    <>
+                      {result.plan.questions.map((q) => (
+                        <p key={q}>{q}</p>
+                      ))}
+                      <p>Update the full request below with your answer.</p>
+                    </>
+                  ) : (
+                    <p>
+                      Compare hiring demand, pay and skills from real job
+                      postings.
+                    </p>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submit();
+                    }}
+                  >
+                    <Search size={22} />
+                    <input
+                      aria-label="Hiring request"
+                      value={query}
+                      disabled={busy}
+                      maxLength={600}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Enter a role and location"
+                    />
+                    <button disabled={busy || query.trim().length < 2}>
+                      {busy ? "Searching…" : paused ? "Continue" : "Search"}
+                      <ArrowRight size={17} />
+                    </button>
+                  </form>
+                  {!paused && (
+                    <label className="opt">
+                      <input
+                        type="checkbox"
+                        checked={review}
+                        disabled={busy}
+                        onChange={(e) => setReview(e.target.checked)}
+                      />{" "}
+                      Review the plan before searching
+                    </label>
+                  )}
+                </>
+              ))}
+            {complete && (
+              <p>
+                Talent market brief · {result?.jobs.length} matching postings
+              </p>
             )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-            >
-              <Search size={22} />
-              <input
-                aria-label="Hiring request"
-                value={query}
-                disabled={busy}
-                maxLength={600}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Software Engineer, Berlin"
-              />
-              <button disabled={busy || query.trim().length < 2}>
-                {busy ? "Searching…" : paused ? "Continue" : "Search"}
-                <ArrowRight size={17} />
-              </button>
-            </form>
-            {!paused && (
-              <label className="opt">
-                <input
-                  type="checkbox"
-                  checked={review}
-                  disabled={busy}
-                  onChange={(e) => setReview(e.target.checked)}
-                />{" "}
-                Review the plan before searching
-              </label>
-            )}
-          </>
-        )}
-        {steps.length > 0 && (
+          </div>
+        </div>
+        {steps.length > 0 && !complete && (
           <ol className="events" aria-live="polite">
             {steps.map((msg, i) => (
               <li key={i}>{msg}</li>
@@ -210,27 +232,52 @@ function App() {
         )}
         {error && <p role="alert">{error}</p>}
         {!result && (
-          <section>
-            {(source === "Adzuna"
-              ? ["Data Analyst, Bangalore", "Engineer, Texas"]
-              : [
-                  "Software Engineer, Berlin",
-                  "Developer, Berlin",
-                  "Product Engineer, Berlin",
-                ]
-            ).map((x) => (
-              <button key={x} disabled={busy} onClick={() => setQuery(x)}>
-                {x}
-              </button>
-            ))}
-          </section>
-        )}
-        {result && !paused && !reviewing && (
           <>
-            <h3>
-              {result.jobs.length} matches · {result.plan.role} in{" "}
-              {result.plan.location}
-            </h3>
+            <h2>Try an example</h2>
+            <section className="examples">
+              {(source === "Adzuna"
+                ? [
+                    "Data Analyst, Bangalore",
+                    "Engineer, Texas",
+                    "Product Manager, London",
+                  ]
+                : [
+                    "Software Engineer, Berlin",
+                    "Developer, Berlin",
+                    "Product Engineer, Berlin",
+                  ]
+              ).map((x, i) => {
+                const Icon = [CodeXml, ChartNoAxesColumn, Layers][i];
+                return (
+                  <button
+                    key={x}
+                    disabled={busy}
+                    onClick={() => {
+                      setQuery(x);
+                      document
+                        .querySelector<HTMLInputElement>(
+                          'input[aria-label="Hiring request"]',
+                        )
+                        ?.focus();
+                    }}
+                  >
+                    <Icon />
+                    <div>
+                      {x.split(",")[0]}
+                      <aside>
+                        <MapPin size={13} />
+                        {x.split(",")[1]}
+                      </aside>
+                    </div>
+                    <Open size={17} />
+                  </button>
+                );
+              })}
+            </section>
+          </>
+        )}
+        {result && complete && (
+          <>
             {result.warning ? (
               <p role="alert">{result.warning}</p>
             ) : (
@@ -241,17 +288,21 @@ function App() {
                 </p>
               )
             )}
-            <BriefPanel brief={result.brief} markdown={result.markdown} />
-            {result.market && result.jobs.length > 0 && (
-              <MarketPanel
-                key={result.id}
-                data={result.market}
-                total={result.jobs.length}
-              />
-            )}
+            <div className="columns">
+              <BriefPanel brief={result.brief} markdown={result.markdown} />
+              {result.market && result.jobs.length > 0 && (
+                <MarketPanel
+                  key={result.id}
+                  data={result.market}
+                  total={result.jobs.length}
+                />
+              )}
+            </div>
+            {result.jobs.length > 0 && <h2>Source postings</h2>}
             {result.jobs.map((j, i) => (
               <a
                 id={"job-" + (i + 1)}
+                className="posting"
                 key={j.url}
                 href={j.url}
                 target="_blank"

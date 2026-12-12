@@ -91,7 +91,6 @@ export function MarketPanel({ data, total }: { data: Market; total: number }) {
           ))}
         </details>
       </div>
-      <h3>Source postings</h3>
     </article>
   );
 }
