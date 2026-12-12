@@ -1,3 +1,4 @@
+import { Review, readEvents, type Plan } from "./Review";
 import { BriefPanel, type ReportFields } from "./BriefPanel";
 import { MarketPanel, type Market } from "./MarketPanel";
 import { useState, useEffect } from "react";
@@ -18,7 +19,8 @@ type Result = ReportFields & {
   id: string;
   revision: string;
   request: string;
-  plan: { questions: string[]; role: string; location: string };
+  plan: Plan;
+  awaiting_approval: boolean;
   warning?: string;
   jobs: { title: string; company: string; location: string; url: string }[];
 };
@@ -28,6 +30,35 @@ function App() {
   const [result, setResult] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [review, setReview] = useState(true);
+  const [steps, setSteps] = useState<string[]>([]);
+  const reviewing = result?.awaiting_approval;
+  async function approve(plan: Plan) {
+    if (!result || busy) return;
+    setBusy(true);
+    setError("");
+    setSteps([]);
+    try {
+      const response = await fetch("/api/research/" + result.id + "/approve", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify({ ...plan, revision: result.revision }),
+      });
+      const completed = await readEvents(response, (msg) =>
+        setSteps((old) => [...old, msg]),
+      );
+      setResult(completed);
+      setQuery(completed.plan.role + ", " + completed.plan.location);
+      setSteps((old) => [...old, "Brief ready"]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Connection failed");
+    } finally {
+      setBusy(false);
+    }
+  }
   const paused = !!result?.plan.questions.length;
   useEffect(() => {
     const key = sessionStorage.getItem("scout.run");
@@ -50,6 +81,7 @@ function App() {
       .catch(() => setError("Backend unavailable. Refresh to retry."));
   }, []);
   async function submit() {
+    setSteps([]);
     setBusy(true);
     setError("");
     try {
@@ -60,6 +92,7 @@ function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request: query.trim(),
+            review: paused ? undefined : review,
             revision: paused ? result?.revision : undefined,
           }),
         },
@@ -91,6 +124,7 @@ function App() {
           onClick={() => {
             sessionStorage.removeItem("scout.run");
             setResult(undefined);
+            setSteps([]);
             setQuery("");
             setError("");
           }}
@@ -106,42 +140,74 @@ function App() {
             : source || "Connecting…"}
         </small>
         <h1>
-          {paused
-            ? "Refine your search"
-            : result
-              ? "Market research"
-              : "Who are you hiring?"}
+          {reviewing
+            ? "Review search plan"
+            : paused
+              ? "Refine your search"
+              : result
+                ? "Market research"
+                : "Who are you hiring?"}
         </h1>
-        {paused ? (
-          <>
-            {result.plan.questions.map((q) => (
-              <p key={q}>{q}</p>
-            ))}
-            <p>Update the full request below with your answer.</p>
-          </>
-        ) : (
-          <p>Enter a job title and location to explore recent postings.</p>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <Search size={22} />
-          <input
-            aria-label="Hiring request"
-            value={query}
-            disabled={busy}
-            maxLength={600}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Software Engineer, Berlin"
+        {reviewing && result ? (
+          <Review
+            key={result.revision}
+            live={source === "Adzuna" || !!result.plan.country}
+            plan={result.plan}
+            busy={busy}
+            approve={approve}
           />
-          <button disabled={busy || query.trim().length < 2}>
-            {busy ? "Searching…" : paused ? "Continue" : "Search"}
-            <ArrowRight size={17} />
-          </button>
-        </form>
+        ) : (
+          <>
+            {paused ? (
+              <>
+                {result.plan.questions.map((q) => (
+                  <p key={q}>{q}</p>
+                ))}
+                <p>Update the full request below with your answer.</p>
+              </>
+            ) : (
+              <p>Enter a job title and location to explore recent postings.</p>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <Search size={22} />
+              <input
+                aria-label="Hiring request"
+                value={query}
+                disabled={busy}
+                maxLength={600}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Software Engineer, Berlin"
+              />
+              <button disabled={busy || query.trim().length < 2}>
+                {busy ? "Searching…" : paused ? "Continue" : "Search"}
+                <ArrowRight size={17} />
+              </button>
+            </form>
+            {!paused && (
+              <label className="opt">
+                <input
+                  type="checkbox"
+                  checked={review}
+                  disabled={busy}
+                  onChange={(e) => setReview(e.target.checked)}
+                />{" "}
+                Review the plan before searching
+              </label>
+            )}
+          </>
+        )}
+        {steps.length > 0 && (
+          <ol className="events" aria-live="polite">
+            {steps.map((msg, i) => (
+              <li key={i}>{msg}</li>
+            ))}
+          </ol>
+        )}
         {error && <p role="alert">{error}</p>}
         {!result && (
           <section>
@@ -159,7 +225,7 @@ function App() {
             ))}
           </section>
         )}
-        {result && !paused && (
+        {result && !paused && !reviewing && (
           <>
             <h3>
               {result.jobs.length} matches · {result.plan.role} in{" "}

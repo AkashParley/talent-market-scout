@@ -1,3 +1,9 @@
+import asyncio
+import json
+from fastapi.responses import StreamingResponse
+from fastapi.encoders import jsonable_encoder
+from pydantic import StringConstraints
+from typing import Annotated
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -11,6 +17,23 @@ import workflow
 
 class Input(BaseModel):
     request: str = Field(min_length=2, max_length=600, pattern=r"\S")
+
+
+class Start(Input):
+    review: bool = False
+
+
+Text = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)
+]
+
+
+class Approval(BaseModel):
+    revision: UUID
+    role: Text
+    location: Text
+    variants: list[Text] = Field(default_factory=list, max_length=4)
+    country: str = Field(default="", pattern="^([a-z]{2})?$")
 
 
 class Answer(Input):
@@ -36,12 +59,17 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
     def status():
         return {"source": "Adzuna" if workflow.live else "Arbeitnow"}
 
-    def run(response, key, request=None, revision=None):
+    def run(response, key, request=None, revision=None, review=False, notify=None):
         response.headers["Cache-Control"] = "no-store"
-        state, version = app.state.runs.execute(str(key), request, revision)
+        state, version = app.state.runs.execute(
+            str(key), request, revision, review, notify
+        )
         brief = state.get("brief")
         return dict(
             id=key,
+            awaiting_approval=state.get("review", False)
+            and not state.get("approved")
+            and not state["plan"].questions,
             revision=version,
             request=state["request"],
             brief=brief,
@@ -57,12 +85,60 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
         )
 
     @app.post("/api/research")
-    def start(body: Input, response: Response):
-        return run(response, uuid4(), body.request)
+    def start(body: Start, response: Response):
+        return run(response, uuid4(), body.request, review=body.review)
 
     @app.post("/api/research/{key}/resume")
     def resume(key: UUID, body: Answer, response: Response):
         return run(response, key, body.request, str(body.revision))
+
+    @app.post("/api/research/{key}/approve")
+    async def approve(key: UUID, body: Approval, request: Request, response: Response):
+        if workflow.live != bool(body.country) or (not workflow.live and body.variants):
+            raise RunError(422, "Check country and variants for the current provider.")
+        edits = body.model_dump(exclude={"revision"})
+
+        def execute(notify=None):
+            return run(response, key, edits, str(body.revision), notify=notify)
+
+        if "text/event-stream" not in request.headers.get("accept", ""):
+            return await asyncio.to_thread(execute)
+
+        async def stream():
+            loop = asyncio.get_running_loop()
+            queue = asyncio.Queue()
+
+            def publish(kind, value):
+                loop.call_soon_threadsafe(queue.put_nowait, (kind, value))
+
+            def worker():
+                try:
+                    result = execute(lambda msg: publish("progress", msg))
+                    publish("result", jsonable_encoder(result))
+                except RunError as exc:
+                    publish("error", exc.detail)
+                except Exception:
+                    publish(
+                        "error",
+                        "Could not complete the run. Refresh to check its status.",
+                    )
+
+            loop.run_in_executor(None, worker)
+            while True:
+                try:
+                    kind, value = await asyncio.wait_for(queue.get(), 10)
+                except asyncio.TimeoutError:
+                    yield ": heartbeat\n\n"
+                    continue
+                yield "data: " + json.dumps({"type": kind, "value": value}) + "\n\n"
+                if kind != "progress":
+                    break
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/research/{key}")
     def restore(key: UUID, response: Response):

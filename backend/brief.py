@@ -59,6 +59,15 @@ def build_brief(s, live, llm=None):
     notes[0] = (
         "Source IDs start at 1. Confidence reflects supporting counts, not market coverage."
     )
+    if s.get("approved"):
+        notes.append(
+            f"Approved search for {plan.role} in {plan.location}. "
+            + (
+                "Allowed variants — " + ", ".join(plan.variants)
+                if plan.variants
+                else "Exact title requested."
+            )
+        )
     if s.get("warning"):
         notes.append(s["warning"])
     if n < 30:

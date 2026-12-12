@@ -230,3 +230,58 @@ a:target {
     margin: 5px 0;
   }
 }
+.opt {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 22px;
+  color: #42675c;
+}
+.opt input {
+  accent-color: #11664f;
+  vertical-align: middle;
+}
+.review {
+  display: block;
+  text-align: left;
+  padding: 24px;
+}
+.review fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.review label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.review input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 12px;
+  border: 1px solid #cdded7;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.review input:focus {
+  outline: 2px solid #228066;
+}
+.events {
+  list-style: none;
+  text-align: left;
+  color: #11664f;
+  padding: 16px 22px;
+  background: #ebf7ef;
+  border-radius: 15px;
+  line-height: 1.9;
+  font-size: 14px;
+}
+.events li:before {
+  content: "✓ ";
+  margin-right: 6px;
+}

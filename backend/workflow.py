@@ -38,6 +38,8 @@ class State(TypedDict, total=False):
     jobs: list[dict]
     warning: str
     market: Market
+    review: bool
+    approved: bool
     live_mode: bool
     original: str
     history: list[Exchange]
@@ -90,6 +92,18 @@ def clarify(s: State):
             Exchange(questions=s["plan"].questions, answer=answer),
         ],
     }
+
+
+def approval(s: State):
+    edits = interrupt({"plan": s["plan"].model_dump()})
+    plan = s["plan"].model_copy(update=edits)
+    return {"plan": plan, "approved": True}
+
+
+def next_step(s: State):
+    if s["plan"].questions:
+        return "clarify"
+    return "approval" if s.get("review") else "fetch"
 
 
 @tool
@@ -157,7 +171,9 @@ def fetch(s: State):
             args = call.tool_calls[0]["args"]
             jobs = search_jobs.invoke(
                 dict(
-                    title=args["title"],
+                    title=args["title"]
+                    if not s.get("approved") or (n and args["title"] in p.variants)
+                    else p.role,
                     location=p.location,
                     country=p.country,
                     days=days,
@@ -209,15 +225,16 @@ def report(s: State):
 
 
 builder = StateGraph(State)
-for node in (intake, clarify, fetch, analysis, report):
+for node in (intake, clarify, approval, fetch, analysis, report):
     builder.add_node(node)
 builder.add_edge(START, "intake")
 builder.add_conditional_edges(
     "intake",
-    lambda s: "clarify" if s["plan"].questions else "fetch",
-    ["clarify", "fetch"],
+    next_step,
+    ["clarify", "approval", "fetch"],
 )
 builder.add_edge("clarify", "intake")
+builder.add_edge("approval", "fetch")
 builder.add_conditional_edges("fetch", route, ["fetch", "analysis"])
 builder.add_edge("analysis", "report")
 builder.add_edge("report", END)

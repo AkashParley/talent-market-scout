@@ -76,3 +76,47 @@ def test_retry(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         providers.get_jobs(url)
     assert delays == [0.5, 1]
+
+
+def test_review_stream(monkeypatch, tmp_path):
+    import json
+
+    calls = []
+    monkeypatch.setattr(workflow, "preview", lambda p: calls.append(p.role) or [])
+    path = tmp_path / "review.sqlite3"
+    with TestClient(create_app(path)) as c:
+        a = c.post(
+            "/api/research", json={"request": "Engineer, Berlin", "review": True}
+        ).json()
+        url = "/api/research/" + a["id"]
+        plan = c.post(
+            url + "/resume",
+            json={"request": "Software Engineer, Berlin", "revision": a["revision"]},
+        ).json()
+        assert plan["awaiting_approval"] and calls == []
+    with TestClient(create_app(path)) as c:
+        assert c.get(url).json() == plan
+        assert (
+            c.post(
+                url + "/resume",
+                json={"revision": plan["revision"], "request": "wrong step"},
+            ).status_code
+            == 409
+        )
+        edits = dict(revision=plan["revision"], role="Web Developer", location="Munich")
+        r = c.post(
+            url + "/approve", json=edits, headers={"accept": "text/event-stream"}
+        )
+        events = [
+            json.loads(line[6:])
+            for line in r.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert [e["type"] for e in events] == ["progress"] * 3 + ["result"]
+        final = events[-1]["value"]
+        assert (
+            final == c.get(url).json()
+            and "Web Developer in Munich" in final["markdown"]
+        )
+        assert c.post(url + "/approve", json=edits).status_code == 409
+        assert calls == ["Web Developer"]

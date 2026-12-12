@@ -79,7 +79,9 @@ flowchart TD
   G --> I[Intake]
   I -->|Ambiguous| Q[Interrupt for clarification]
   Q -->|Revised request| I
-  I -->|Clear| F[Search and deduplicate]
+  I -->|Review enabled| P1[Interrupt for plan approval]
+  P1 -->|Approved or edited| F[Search and deduplicate]
+  I -->|Clear and review off| F
   F <--> P[Jobs API · providers.py]
   F -->|Thin live sample · up to two expansions| F
   F --> A[Batch extraction and statistics · market.py]
@@ -108,3 +110,21 @@ flowchart TD
   retention limits and per-user quotas. For multiple workers, move checkpoints
   and run ownership to a shared database with atomic revision checks and use
   a durable worker queue for long jobs.
+
+## Review and live progress
+
+React enables plan review by default. Uncheck review for the direct path.
+API clients opt in with `{"request":"Engineer, Berlin","review":true}`.
+After clarification the same thread pauses again with `awaiting_approval`.
+Review the role and location. Adzuna also permits country and alternate titles.
+The initial approved search uses the main title. Subsequent Adzuna rounds
+may use only approved variants or the original title.
+
+POST /api/research/{id}/approve accepts revision, role, location, country
+and variants. Preview uses an empty country and no variants. The default
+response is JSON. React requests text/event-stream via fetch and receives
+progress events from completed graph nodes followed by result or error.
+Direct searches without approval still use a single JSON response.
+A disconnected client can retrieve the completed run via GET after processing
+finishes. The stream has no replay buffer. Refresh during processing can
+return a busy response. Never resend an approval to poll for a result.

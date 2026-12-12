@@ -60,7 +60,7 @@ class Runs:
                 self.active.remove(key)
                 self.slots.release()
 
-    def execute(self, key, request=None, revision=None):
+    def execute(self, key, request=None, revision=None, review=False, notify=None):
         config = {"configurable": {"thread_id": key}}
         with self.claim(key):
             if revision is not None or request is None:
@@ -81,15 +81,37 @@ class Runs:
                     raise RunError(
                         409, "Provider settings changed. Start a new search."
                     )
+                if ("approval" in snapshot.next) != isinstance(request, dict):
+                    raise RunError(409, "Wrong response for this step.")
                 data = Command(resume=request)
             else:
                 data = {
                     "request": request,
                     "original": request,
                     "live_mode": workflow.live,
+                    "review": review,
                 }
             try:
-                self.graph.invoke(data, config)
+                for update in self.graph.stream(data, config, stream_mode="updates"):
+                    if notify:
+                        if "approval" in update:
+                            notify("Plan approved. Searching listings…")
+                        if "fetch" in update:
+                            batch = update["fetch"]
+                            if batch.get("warning"):
+                                notify("Search stopped. Checking available evidence…")
+                            else:
+                                count = len(batch["jobs"])
+                                action = (
+                                    "Expanding search"
+                                    if workflow.route(batch) == "fetch"
+                                    else "Analysing postings"
+                                )
+                                notify(
+                                    f"Round {batch['attempts']} · {count} unique matches. {action}…"
+                                )
+                        if "analysis" in update:
+                            notify("Analysis complete. Writing the brief…")
             except Exception as exc:
                 log.error("Research failed (%s)", type(exc).__name__)
                 raise RunError(
