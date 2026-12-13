@@ -57,7 +57,10 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
 
     @app.get("/api/status")
     def status():
-        return {"source": "Adzuna" if workflow.live else "Arbeitnow"}
+        return {
+            "source": "Adzuna" if workflow.live else "Arbeitnow",
+            "provider": workflow.selected() if workflow.live else None,
+        }
 
     def run(response, key, request=None, revision=None, review=False, notify=None):
         response.headers["Cache-Control"] = "no-store"
@@ -65,6 +68,15 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
             str(key), request, revision, review, notify
         )
         brief = state.get("brief")
+
+        # Older checkpoints may contain provider tracking parameters.
+        def source_url(url):
+            return url.split("?", 1)[0] if state.get("live_mode") else url
+
+        if brief:
+            brief = brief.model_copy(
+                update={"sources": [source_url(u) for u in brief.sources]}
+            )
         return dict(
             id=key,
             awaiting_approval=state.get("review", False)
@@ -79,7 +91,12 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
             market=state.get("market"),
             warning=state.get("warning"),
             jobs=[
-                {k: j[k] for k in ("title", "company", "location", "url")}
+                dict(
+                    title=j["title"],
+                    company=j["company"],
+                    location=j["location"],
+                    url=source_url(j["url"]),
+                )
                 for j in state.get("jobs", [])
             ],
         )

@@ -1,0 +1,219 @@
+{
+  "summary": "The search for Senior Software Engineer in Austin, Texas returned 49 matching postings across 34 employers. Median annual pay is USD 151,700 across 5 of 49 postings with usable pay (10% coverage).",
+  "insights": [
+    {
+      "finding": "22 of 49 dated postings appeared in the last seven days.",
+      "confidence": "Medium",
+      "supporting_postings": 22,
+      "source_ids": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        21,
+        22,
+        23,
+        24,
+        27,
+        28,
+        31,
+        32,
+        34,
+        48,
+        49
+      ]
+    },
+    {
+      "finding": "Elastic accounts for 6 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 6,
+      "source_ids": [
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "finding": "Median annual pay is USD 151,700 across 5 of 49 postings with usable pay (10% coverage).",
+      "confidence": "Low",
+      "supporting_postings": 5,
+      "source_ids": [
+        1,
+        28,
+        34,
+        39,
+        44
+      ]
+    },
+    {
+      "finding": "The middle 50% of annual pay spans USD 142,750–167,390.",
+      "confidence": "Low",
+      "supporting_postings": 5,
+      "source_ids": [
+        1,
+        28,
+        34,
+        39,
+        44
+      ]
+    },
+    {
+      "finding": "ai appears in 10 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 10,
+      "source_ids": [
+        3,
+        4,
+        5,
+        9,
+        10,
+        11,
+        12,
+        21,
+        35,
+        39
+      ]
+    },
+    {
+      "finding": "elastic search appears in 6 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 6,
+      "source_ids": [
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "finding": "unstructured data appears in 6 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 6,
+      "source_ids": [
+        4,
+        5,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "finding": "cloud appears in 3 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 3,
+      "source_ids": [
+        7,
+        21,
+        23
+      ]
+    },
+    {
+      "finding": "cloud-native appears in 3 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 3,
+      "source_ids": [
+        1,
+        13,
+        27
+      ]
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Senior Software Engineer",
+    "salary_band": "Insufficient pay evidence",
+    "priority_skills": [
+      "ai",
+      "elastic search",
+      "unstructured data"
+    ]
+  },
+  "hiring_outlook": {
+    "category": "Competitive",
+    "reason": "The sample includes 34 employers and 22 postings from the last seven days."
+  },
+  "run_notes": {
+    "original_request": "Engineer, Texas",
+    "clarifications": [
+      {
+        "questions": [
+          "What type of engineering do you specialize in?"
+        ],
+        "answer": "Senior Software Engineer in Austin, Texas, USA, full-stack"
+      }
+    ],
+    "postings_analysed": 49,
+    "search_rounds": 1,
+    "assumptions": [
+      "Source IDs start at 1. Confidence reflects supporting counts, not market coverage.",
+      "Assumes annual local pay unless an hourly period is explicit. Hourly rates use 2,080 hours per year. Estimates and unverified pay are excluded.",
+      "Keyword fallback used for 1 batches after failed or empty extraction.",
+      "Adzuna search sample.",
+      "The outlook estimates demand from sampled ads. Candidate supply is unknown.",
+      "A pay recommendation needs at least 15 usable salaries covering at least 25% of the sample."
+    ]
+  },
+  "sources": [
+    "https://www.adzuna.com/land/ad/5996272946",
+    "https://www.adzuna.com/land/ad/5988225894",
+    "https://www.adzuna.com/land/ad/5983862005",
+    "https://www.adzuna.com/land/ad/5993502952",
+    "https://www.adzuna.com/land/ad/5993502878",
+    "https://www.adzuna.com/land/ad/5993502239",
+    "https://www.adzuna.com/land/ad/6000390924",
+    "https://www.adzuna.com/land/ad/5991300544",
+    "https://www.adzuna.com/land/ad/5993502454",
+    "https://www.adzuna.com/land/ad/5993502915",
+    "https://www.adzuna.com/land/ad/5993502250",
+    "https://www.adzuna.com/land/ad/5993502328",
+    "https://www.adzuna.com/land/ad/5998545109",
+    "https://www.adzuna.com/land/ad/5994772126",
+    "https://www.adzuna.com/details/5978737827",
+    "https://www.adzuna.com/details/5988241029",
+    "https://www.adzuna.com/details/5992263036",
+    "https://www.adzuna.com/details/5990606140",
+    "https://www.adzuna.com/details/5973842064",
+    "https://www.adzuna.com/details/5989792810",
+    "https://www.adzuna.com/details/5994795492",
+    "https://www.adzuna.com/details/5998111919",
+    "https://www.adzuna.com/details/5998267184",
+    "https://www.adzuna.com/details/5998967840",
+    "https://www.adzuna.com/land/ad/5973283151",
+    "https://www.adzuna.com/land/ad/5983861164",
+    "https://www.adzuna.com/land/ad/5998555187",
+    "https://www.adzuna.com/details/5999404495",
+    "https://www.adzuna.com/details/5973696061",
+    "https://www.adzuna.com/details/5974338683",
+    "https://www.adzuna.com/details/5999925920",
+    "https://www.adzuna.com/details/5997591290",
+    "https://www.adzuna.com/details/5979973245",
+    "https://www.adzuna.com/details/5999247402",
+    "https://www.adzuna.com/details/5977895373",
+    "https://www.adzuna.com/details/5985324344",
+    "https://www.adzuna.com/details/5973095546",
+    "https://www.adzuna.com/details/5971847751",
+    "https://www.adzuna.com/details/5966884107",
+    "https://www.adzuna.com/details/5989909765",
+    "https://www.adzuna.com/details/5988277094",
+    "https://www.adzuna.com/details/5970529134",
+    "https://www.adzuna.com/details/5974028376",
+    "https://www.adzuna.com/details/5982538191",
+    "https://www.adzuna.com/details/5974132821",
+    "https://www.adzuna.com/details/5980236831",
+    "https://www.adzuna.com/details/5975257766",
+    "https://www.adzuna.com/details/6001449624",
+    "https://www.adzuna.com/details/6002289368"
+  ]
+}

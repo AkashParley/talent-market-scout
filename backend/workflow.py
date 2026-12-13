@@ -12,7 +12,7 @@ from providers import get_jobs
 from dotenv import load_dotenv
 
 from langchain.tools import tool
-from langchain_openai import ChatOpenAI
+from llm import selected, chat as model
 
 from langgraph.graph import START, END, StateGraph
 from langgraph.types import interrupt, Send
@@ -20,7 +20,9 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 
-live = all(os.getenv(k) for k in ("OPENAI_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY"))
+live = bool(selected()) and all(
+    os.getenv(k) for k in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY")
+)
 
 
 class Plan(BaseModel):
@@ -49,12 +51,6 @@ class State(TypedDict, total=False):
     brief: Brief
 
 
-def model():
-    return ChatOpenAI(
-        model=os.getenv("OPENAI_MODEL") or "gpt-4o-mini", timeout=25, max_retries=1
-    )
-
-
 def intake(s: State):
     if live:
         plan = (
@@ -66,7 +62,7 @@ def intake(s: State):
                         "system",
                         "Extract a job search. Ask 1-3 concise questions only for missing location, "
                         "unknown country or ambiguous role like Engineer. Otherwise questions must be empty. "
-                        "Keep location as city or region. Provide two equivalent title variants.",
+                        "Keep location as city or region. Provide two equivalent title variants. Never ask market research questions. A specific role and city is sufficient. Software Engineer and Data Analyst are specific roles. Never request a narrower specialization for them. Only generic Engineer without a discipline needs a specialty question. Infer two-letter lowercase country from geography, such as in for India and us for Texas.",
                     ),
                     ("human", s["request"]),
                 ]
@@ -132,7 +128,7 @@ def search_jobs(title: str, location: str, country: str, days: int) -> list[dict
             title=j["title"],
             company=j["company"]["display_name"],
             location=j["location"]["display_name"],
-            url=j["redirect_url"],
+            url=j["redirect_url"].split("?",1)[0],
             description=j.get("description", ""),
             created=j.get("created"),
             minimum=j.get("salary_min"),
@@ -168,7 +164,7 @@ def fetch(s: State):
             days = [30, 45, 60][n]
             agent = model().bind_tools([search_jobs], tool_choice="search_jobs")
             call = agent.invoke(
-                f"Choose one relevant title for round {n + 1}, using an equivalent "
+                f"Use the original role for round 1. For round {n + 1}, use an equivalent "
                 f"variant on retries. Search last {days} days. {p.model_dump_json()}"
             )
             args = call.tool_calls[0]["args"]
@@ -216,6 +212,7 @@ def route(s: State):
 
 # Limit provider calls across runs as well as within a single graph.
 extraction_slots = BoundedSemaphore(4)
+groq_slots = BoundedSemaphore(1)
 
 
 def dispatch(s: State):
@@ -227,7 +224,7 @@ def dispatch(s: State):
 
 
 def extract_skills(docs: dict[int, str]):
-    with extraction_slots:
+    with groq_slots if live and selected() == "groq" else extraction_slots:
         batch = extract_batch(docs, model() if live else None)
     return {"batches": [batch]}
 

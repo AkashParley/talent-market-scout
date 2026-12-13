@@ -32,6 +32,7 @@ type Result = ReportFields & {
   jobs: { title: string; company: string; location: string; url: string }[];
 };
 function App() {
+  const [provider, setProvider] = useState("");
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<Result>();
@@ -85,7 +86,16 @@ function App() {
     }
     fetch("/api/status")
       .then((r) => r.json())
-      .then((d) => setSource(d.source))
+      .then((d) => {
+        setSource(d.source);
+        setProvider(
+          d.provider === "groq"
+            ? "Groq"
+            : d.provider === "openai"
+              ? "OpenAI"
+              : "",
+        );
+      })
       .catch(() => setError("Backend unavailable. Refresh to retry."));
   }, []);
   async function submit() {
@@ -148,7 +158,8 @@ function App() {
             <small>
               {source === "Arbeitnow"
                 ? "Arbeitnow · Limited preview"
-                : source || "Connecting…"}
+                : [source, provider].filter(Boolean).join(" · ") ||
+                  "Connecting…"}
             </small>
             <h1>
               {reviewing

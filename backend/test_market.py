@@ -64,3 +64,12 @@ def test_fallback():
     assert data.fallback_batches == 1 and data.recent == [1] and data.dated == 1
     assert data.median_pay is None
     assert all(s.postings == [1, 2] for s in data.skills)
+
+
+def test_empty_model_skills_use_title():
+    model = Mock()
+    model.with_structured_output.return_value.invoke.return_value = Extraction(
+        rows=[Row(index=1, skills=[])]
+    )
+    data = analyse([dict(title="Java Developer", company="A")], "us", model)
+    assert data.fallback_batches == 1 and data.skills[0].name == "Java"

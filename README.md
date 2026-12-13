@@ -22,8 +22,12 @@ Open http://localhost:5174 and try **Engineer, Berlin**. Replace the request wit
 title and location phrases against one page of Arbeitnow listings. Counts change
 and do not measure the entire market.
 
-With all three credentials in backend/.env, restart the backend to enable the
-experimental OpenAI and Adzuna integration. Requests can incur provider charges.
+For live searches, set ADZUNA_APP_ID and ADZUNA_APP_KEY in backend/.env,
+plus GROQ_API_KEY or OPENAI_API_KEY. Restart the backend after changes.
+Auto mode prefers Groq (openai/gpt-oss-20b). Set LLM_PROVIDER to groq or
+openai to pin the provider. No requests automatically switch to a second
+billing account. The status endpoint shows the selected provider without
+returning secrets. Requests count against provider quotas and may incur charges.
 Keep this prototype local. Run a single API worker. See persistence details below.
 
 LangGraph routes intake to clarification or search. Clarification interrupts,
@@ -45,7 +49,9 @@ Support labels use fewer than 15, 15–49 and 50+ observations to flag small sam
 These heuristic labels do not measure statistical significance or representativeness.
 
 Each run permits three concurrent tasks. A shared semaphore caps extraction
-at four concurrent calls across the process. An additive state reducer collects
+at four concurrent calls across the process. Groq extraction uses one slot
+to reduce bursts on the free tier. Its client retries temporary failures
+twice. A second run may take longer if the token quota is busy. An additive state reducer collects
 batch results. The analysis node rejects duplicate or missing source IDs, then
 computes statistics once in original posting order. Approved searches stream
 batch completions when multiple batches are present. The 201-posting test
@@ -141,3 +147,17 @@ Direct searches without approval still use a single JSON response.
 A disconnected client can retrieve the completed run via GET after processing
 finishes. The stream has no replay buffer. Refresh during processing can
 return a busy response. Never resend an approval to poll for a result.
+
+## Recorded live searches
+
+Both examples used Groq GPT-OSS 20B and Adzuna. Source numbers refer to
+the ordered links in each brief. Tracking query strings have been removed.
+
+- [Data Analyst in Bangalore](samples/clear_request/brief.md) ran directly.
+- [Engineer in Texas](samples/ambiguous_request/brief.md) paused and resumed
+  with Senior Software Engineer in Austin. One batch used keyword fallback.
+  The API search targeted the broader title, so full-stack work is not guaranteed.
+
+Each folder includes the JSON export. The samples cover one page per search
+and salaries were usable for only five postings in each. They illustrate the
+workflow and should not be treated as citywide benchmarks.

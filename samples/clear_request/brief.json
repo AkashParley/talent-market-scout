@@ -1,0 +1,187 @@
+{
+  "summary": "The search for Data Analyst in Bangalore returned 49 matching postings across 44 employers. Median annual pay is INR 1,450,000 across 5 of 49 postings with usable pay (10% coverage).",
+  "insights": [
+    {
+      "finding": "17 of 49 dated postings appeared in the last seven days.",
+      "confidence": "Medium",
+      "supporting_postings": 17,
+      "source_ids": [
+        8,
+        9,
+        10,
+        13,
+        14,
+        15,
+        18,
+        19,
+        23,
+        29,
+        30,
+        34,
+        35,
+        37,
+        38,
+        44,
+        45
+      ]
+    },
+    {
+      "finding": "Eurofins GSC IT DC accounts for 3 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 3,
+      "source_ids": [
+        1,
+        17,
+        33
+      ]
+    },
+    {
+      "finding": "Median annual pay is INR 1,450,000 across 5 of 49 postings with usable pay (10% coverage).",
+      "confidence": "Low",
+      "supporting_postings": 5,
+      "source_ids": [
+        16,
+        19,
+        27,
+        36,
+        38
+      ]
+    },
+    {
+      "finding": "The middle 50% of annual pay spans INR 1,100,000–1,600,000.",
+      "confidence": "Low",
+      "supporting_postings": 5,
+      "source_ids": [
+        16,
+        19,
+        27,
+        36,
+        38
+      ]
+    },
+    {
+      "finding": "business intelligence appears in 4 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 4,
+      "source_ids": [
+        6,
+        9,
+        10,
+        17
+      ]
+    },
+    {
+      "finding": "SQL appears in 3 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 3,
+      "source_ids": [
+        2,
+        8,
+        15
+      ]
+    },
+    {
+      "finding": "Power BI appears in 2 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 2,
+      "source_ids": [
+        2,
+        15
+      ]
+    },
+    {
+      "finding": "data analytics appears in 2 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 2,
+      "source_ids": [
+        8,
+        17
+      ]
+    },
+    {
+      "finding": "Python appears in 1 of 49 postings.",
+      "confidence": "Low",
+      "supporting_postings": 1,
+      "source_ids": [
+        8
+      ]
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Data Analyst",
+    "salary_band": "Insufficient pay evidence",
+    "priority_skills": [
+      "business intelligence",
+      "SQL",
+      "Power BI"
+    ]
+  },
+  "hiring_outlook": {
+    "category": "Competitive",
+    "reason": "The sample includes 44 employers and 17 postings from the last seven days."
+  },
+  "run_notes": {
+    "original_request": "Data Analyst, Bangalore",
+    "clarifications": [],
+    "postings_analysed": 49,
+    "search_rounds": 1,
+    "assumptions": [
+      "Source IDs start at 1. Confidence reflects supporting counts, not market coverage.",
+      "Assumes annual local pay unless an hourly period is explicit. Hourly rates use 2,080 hours per year. Estimates and unverified pay are excluded.",
+      "Adzuna search sample.",
+      "The outlook estimates demand from sampled ads. Candidate supply is unknown.",
+      "A pay recommendation needs at least 15 usable salaries covering at least 25% of the sample."
+    ]
+  },
+  "sources": [
+    "https://www.adzuna.in/details/5969568911",
+    "https://www.adzuna.in/details/5983734064",
+    "https://www.adzuna.in/details/5989783492",
+    "https://www.adzuna.in/details/5987239980",
+    "https://www.adzuna.in/details/5972370915",
+    "https://www.adzuna.in/details/5982300432",
+    "https://www.adzuna.in/details/5964774530",
+    "https://www.adzuna.in/details/6000805227",
+    "https://www.adzuna.in/details/6002220974",
+    "https://www.adzuna.in/details/6002218969",
+    "https://www.adzuna.in/details/5972408749",
+    "https://www.adzuna.in/details/5979238099",
+    "https://www.adzuna.in/details/5995666089",
+    "https://www.adzuna.in/details/6000804540",
+    "https://www.adzuna.in/details/5996767200",
+    "https://www.adzuna.in/details/5987233012",
+    "https://www.adzuna.in/details/5988869393",
+    "https://www.adzuna.in/details/5996252513",
+    "https://www.adzuna.in/details/5997996462",
+    "https://www.adzuna.in/details/5991319463",
+    "https://www.adzuna.in/details/5986177203",
+    "https://www.adzuna.in/details/5970531286",
+    "https://www.adzuna.in/details/5994548741",
+    "https://www.adzuna.in/details/5973111570",
+    "https://www.adzuna.in/details/5990723811",
+    "https://www.adzuna.in/details/5987462482",
+    "https://www.adzuna.in/details/5964494066",
+    "https://www.adzuna.in/details/5983333533",
+    "https://www.adzuna.in/details/6000814523",
+    "https://www.adzuna.in/details/6000805333",
+    "https://www.adzuna.in/details/5975254354",
+    "https://www.adzuna.in/details/5964782207",
+    "https://www.adzuna.in/details/5988869388",
+    "https://www.adzuna.in/details/5993508417",
+    "https://www.adzuna.in/details/6001429083",
+    "https://www.adzuna.in/details/5967974292",
+    "https://www.adzuna.in/details/5996926719",
+    "https://www.adzuna.in/details/5993596793",
+    "https://www.adzuna.in/details/5972595057",
+    "https://www.adzuna.in/details/5970562569",
+    "https://www.adzuna.in/details/5987835937",
+    "https://www.adzuna.in/details/5986479610",
+    "https://www.adzuna.in/details/5989786317",
+    "https://www.adzuna.in/details/5993356835",
+    "https://www.adzuna.in/details/5996255177",
+    "https://www.adzuna.in/details/5988271203",
+    "https://www.adzuna.in/details/5984919007",
+    "https://www.adzuna.in/details/5985833675",
+    "https://www.adzuna.in/details/5965395340"
+  ]
+}
