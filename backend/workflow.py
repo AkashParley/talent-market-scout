@@ -13,6 +13,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Send, interrupt
 from pydantic import BaseModel, Field
 
+import quota
 from brief import Brief, Exchange, build_brief
 from llm import chat as model
 from llm import selected
@@ -55,8 +56,12 @@ class State(TypedDict, total=False):
     brief: Brief
 
 
+def is_live():
+    return bool(live and (not quota.hosted() or quota.authorized.get()))
+
+
 def memory_key(s):
-    namespace = ("plans", s["profile"], "live" if live else "preview")
+    namespace = ("plans", s["profile"], "live" if is_live() else "preview")
     key = sha256(s["request"].strip().casefold().encode()).hexdigest()
     return namespace, key
 
@@ -66,7 +71,7 @@ def intake(s: State, runtime: Runtime):
         saved = runtime.store.get(*memory_key(s))
         if saved:
             return {"plan": Plan.model_validate(saved.value), "remembered": True}
-    if live:
+    if is_live():
         plan = (
             model()
             .with_structured_output(Plan)
@@ -185,7 +190,7 @@ def fetch(s: State):
     jobs = []
     extra = {}
     try:
-        if live:
+        if is_live():
             days = [30, 45, 60][n]
             agent = model().bind_tools([search_jobs], tool_choice="search_jobs")
             call = agent.invoke(
@@ -202,7 +207,7 @@ def fetch(s: State):
                 "days": days,
             }
             jobs = []
-            pages = 5 if s.get("deep") and n == 0 else 1
+            pages = 5 if not quota.hosted() and s.get("deep") and n == 0 else 1
             for page in range(1, pages + 1):
                 rows = search_jobs.invoke({**params, "page": page})
                 jobs.extend(rows)
@@ -240,7 +245,13 @@ def fetch(s: State):
 
 
 def route(s: State):
-    if live and not s.get("warning") and len(s["jobs"]) < 30 and s["attempts"] < 3:
+    if (
+        is_live()
+        and not quota.hosted()
+        and not s.get("warning")
+        and len(s["jobs"]) < 30
+        and s["attempts"] < 3
+    ):
         return "fetch"
     return "analysis"
 
@@ -265,7 +276,7 @@ def live_batch(provider, items):
 
 
 def extract_skills(docs: dict[int, str]):
-    if live:
+    if is_live():
         try:
             batch = live_batch(selected(), tuple(docs.items()))
         except TimeoutError:
@@ -280,14 +291,14 @@ def extract_skills(docs: dict[int, str]):
 def analysis(s: State):
     jobs = s.get("jobs", [])
     market = aggregate(jobs, s["plan"].country, s.get("batches", []))
-    if not live or len(jobs) < 30 or s.get("warning"):
+    if not is_live() or len(jobs) < 30 or s.get("warning"):
         for skill in market.skills:
             skill.confidence = "Low"
     return {"market": market}
 
 
 def report(s: State):
-    return {"brief": build_brief(s, live, model() if live else None)}
+    return {"brief": build_brief(s, is_live(), model() if is_live() else None)}
 
 
 builder = StateGraph(State)

@@ -8,8 +8,15 @@ from time import monotonic, sleep
 
 import httpx
 
+import quota
+
 
 def get_jobs(url, **kwargs):
+    if quota.hosted() and url.startswith("https://api.adzuna.com/"):
+        quota.reserve("adzuna")
+        response = httpx.get(url, **kwargs)
+        response.raise_for_status()
+        return response
     for attempt in range(3):
         delay = 0.5 * 2**attempt
         try:

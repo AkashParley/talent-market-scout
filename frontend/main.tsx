@@ -32,6 +32,8 @@ export type Result = ReportFields & {
   jobs: { title: string; company: string; location: string; url: string }[];
 };
 function App() {
+  const [code,setCode]=useState("");
+  const access = (): Record<string,string> => code ? {"X-Scout-Code":code} : {};
   const [temporary, setTemporary] = useState(false);
   const [provider, setProvider] = useState("");
   const [source, setSource] = useState("");
@@ -95,6 +97,7 @@ function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...access(),
           Accept: "text/event-stream",
         },
         body: JSON.stringify({ ...plan, revision: result.revision }),
@@ -147,7 +150,7 @@ function App() {
         "/api/research" + (paused ? "/" + result!.id + "/resume" : ""),
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...access(), "Content-Type": "application/json" },
           body: JSON.stringify({
             request: query.trim(),
             profile,
@@ -174,7 +177,8 @@ function App() {
     }
   }
   const home = !result && !library;
-  const live = source === "Adzuna";
+  const protectedMode = temporary && source === "Adzuna";
+  const live = source === "Adzuna" && (!temporary || !!code);
   const prompts = live
     ? ["Data Analyst, Bangalore", "Engineer, Texas", "Product Manager, London"]
     : [
@@ -211,7 +215,7 @@ function App() {
           <span
             className="source"
             title={
-              provider ? "Configured with " + provider : "Preview provider"
+              live && provider ? "Configured with " + provider : "Preview provider"
             }
           >
             <i className={live ? "on" : ""} />
@@ -230,7 +234,10 @@ function App() {
           </button>
         </nav>
       </header>
-      {temporary && <div className="demo-note">Public preview · Search German listings with keyword matching. Runs and plans are temporary. Download briefs to keep them.</div>}
+      {temporary && <div className="demo-note">
+        <span>{live ? "Groq + Adzuna · One page per approved search." : "Public preview · German listings and keyword matching."} Runs are temporary.</span>
+        {protectedMode && <label>Live access <input type="password" autoComplete="off" placeholder="Private code" aria-label="Live access code" disabled={busy} value={code} maxLength={80} onChange={e=>setCode(e.target.value.trim())}/></label>}
+      </div>}
       <dialog>
         <div className="row">
           <h2>How Scout works</h2>
@@ -300,6 +307,7 @@ function App() {
                 {reviewing && result ? (
                   <Review
                     key={result.revision}
+                    hosted={temporary}
                     live={live || !!result.plan.country}
                     plan={result.plan}
                     busy={busy}
@@ -342,9 +350,9 @@ function App() {
                           <label className="opt">
                             <input
                               type="checkbox"
-                              checked={review}
+                              checked={review || (temporary && live)}
                               onChange={(e) => setReview(e.target.checked)}
-                              disabled={busy}
+                              disabled={busy || (temporary && live)}
                             />
                             Review plan first
                           </label>
@@ -370,7 +378,7 @@ function App() {
                       {!paused && (review || live) && (
                         <details className="options">
                           <summary>Search options{live && deep ? " · Deep search" : ""}{review && remember ? " · Memory on" : ""}</summary>
-                          {live && <label><input type="checkbox" checked={deep} disabled={busy} onChange={e => setDeep(e.target.checked)} /> Deep search · up to 5 initial pages, uses more quota</label>}
+                          {live && !temporary && <label><input type="checkbox" checked={deep} disabled={busy} onChange={e => setDeep(e.target.checked)} /> Deep search · up to 5 initial pages, uses more quota</label>}
                           {review && <label><input type="checkbox" checked={remember} disabled={busy} onChange={e => setRemember(e.target.checked)} /> Save and reuse approved plans for matching requests</label>}
                         </details>
                       )}

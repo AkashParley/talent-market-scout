@@ -12,6 +12,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
+import quota
 import workflow
 from brief import Advice, Brief, Exchange, Insight, Notes, Outlook
 from market import BATCH_SIZE, Evidence, Market
@@ -127,7 +128,7 @@ class Runs:
                         409,
                         "This question is no longer active. Refresh to load the latest result.",
                     )
-                if snapshot.values.get("live_mode") != workflow.live:
+                if snapshot.values.get("live_mode") != workflow.is_live():
                     raise RunError(
                         409, "Provider settings changed. Start a new search."
                     )
@@ -138,7 +139,7 @@ class Runs:
                 data = {
                     "request": request,
                     "original": request,
-                    "live_mode": workflow.live,
+                    "live_mode": workflow.is_live(),
                     "review": review or bool(profile),
                     "deep": deep,
                     "profile": profile,
@@ -172,6 +173,11 @@ class Runs:
                         if "analysis" in update:
                             notify("Analysis complete. Writing the brief…")
             except Exception as exc:  # noqa: BLE001 - redact SDK exceptions at the graph boundary
+                cause = exc
+                while cause is not None:
+                    if isinstance(cause, quota.Limited):
+                        raise RunError(429, str(cause)) from None
+                    cause = cause.__cause__
                 log.error("Research failed (%s)", type(exc).__name__)
                 raise RunError(
                     502, "Research failed. Check provider configuration and retry."

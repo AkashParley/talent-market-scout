@@ -198,16 +198,25 @@ workflow and should not be treated as citywide benchmarks.
 
 ## Hosted assessment preview
 
-The Render Blueprint builds one Docker service with React, FastAPI and one
-Uvicorn worker. Select the Free plan and leave provider credentials unset.
-The image serves only the built frontend at the web root. Check /healthz,
-then open a sample, try Engineer, Berlin and review the revised plan.
-The two recorded briefs use Adzuna and Groq. Interactive hosted searches use
-Arbeitnow and keyword matching. Run locally for the full model workflow.
+The Render Blueprint uses one Docker service and a Free Postgres quota ledger.
+The database expires after 30 days. Live research fails closed if counters
+are unavailable. Keep the original database for the entire trial. Replacing it
+resets the deployment counters. Only provider names, times and token counts
+are stored there. Runs and plan memory are temporary on the free web service.
 
-The hosted mode uses a secure session cookie to scope run IDs and saved plans,
-limits the whole instance to 30 API submissions per minute and rejects provider
-secrets. It requires HTTPS. A new browser session loses access. SQLite files
-can disappear on sleep, restart or deploy. Export important results.
-Use synthetic inputs only. This is a public demo with no account recovery.
-For sustained production use see [capacity and rollout notes](docs/scalability.md).
+Anonymous visitors get Arbeitnow keyword searches and the recorded examples.
+To enable protected access configure GROQ_API_KEY, ADZUNA_APP_ID, ADZUNA_APP_KEY,
+LLM_PROVIDER=groq and a high-entropy SCOUT_ACCESS_CODE (at least 24 characters)
+as Render secrets. Never include credentials in the frontend. Enter the code
+under Live access for each new page session. Keep it private. Re-enter it
+after refresh before resuming. Use HTTPS only.
+
+Hosted live searches require plan approval. One page per run, no automatic
+expansion or transport retries. Adzuna limits are 1/minute, 2/rolling day
+and 8 total for this database. Local usage and other clients are separate.
+Groq GPT-OSS 20B is limited to 8 requests/minute and 80/rolling day.
+Reserve prompt bytes plus 1,280 for framing and generation, then reconcile
+to reported tokens under budgets of 7,400/minute and 100,000/day.
+Skill prompts include the first 125 characters per posting. Keyword fallback
+uses the longer original text. Model output is capped at 1,024 tokens.
+Free tier provider limits remain authoritative. See [rollout notes](docs/scalability.md).

@@ -10,11 +10,13 @@ export function Review({
   plan,
   busy,
   approve,
+  hosted,
   live,
 }: {
   plan: Plan;
   busy: boolean;
   approve: (p: Plan) => void;
+  hosted: boolean;
   live: boolean;
 }) {
   const [draft, setDraft] = useState(plan);
@@ -70,7 +72,7 @@ export function Review({
       </fieldset>
       <p>
         {live
-          ? "Enter up to four comma-separated alternatives. Update them if you change the role. Search starts at 30 days and may widen to 45 and 60 days for fewer than 30 matches."
+          ? hosted ? "One page of up to 50 postings. Automatic expansion is off to conserve the Adzuna trial." : "Enter up to four comma-separated alternatives. Update them if you change the role. Search starts at 30 days and may widen to 45 and 60 days for fewer than 30 matches."
           : "Scout will match these phrases against one page of Arbeitnow listings. The target is 30 unique postings."}
       </p>
       {titles.length > 4 && (

@@ -1,7 +1,11 @@
 """Use only the selected provider. Never send credentials across providers."""
 
 import os
+
+import httpx
 from langchain_openai import ChatOpenAI
+
+import quota
 
 
 def selected():
@@ -23,6 +27,18 @@ class GroqChat(ChatOpenAI):
 def chat():
     provider = selected()
     if provider == "groq":
+        options = {}
+        if quota.hosted():
+            options = {
+                "http_client": httpx.Client(
+                    follow_redirects=False,
+                    event_hooks={
+                        "request": [quota.before_groq],
+                        "response": [quota.after_groq],
+                    },
+                ),
+                "max_tokens": 1024,
+            }
         return GroqChat(
             model=os.getenv("GROQ_MODEL") or "openai/gpt-oss-20b",
             api_key=os.environ["GROQ_API_KEY"],
@@ -30,7 +46,8 @@ def chat():
             reasoning_effort="low",
             temperature=0,
             timeout=40,
-            max_retries=2,
+            max_retries=0 if quota.hosted() else 2,
+            **options,
         )
     if provider == "openai":
         return ChatOpenAI(

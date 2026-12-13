@@ -1020,3 +1020,5 @@ article p + h2 {
 .options label { display: flex; gap: 6px; align-items: center; margin-top: 9px; }
 .options input { accent-color: var(--green); }
 .demo-note { text-align:center; padding:10px 16px; color:#255443; background:#e8f4ed; font-size:14px; }
+.demo-note { display:flex; justify-content:center; align-items:center; gap:10px 20px; flex-wrap:wrap; }
+.demo-note input { margin-left:6px; padding:6px 10px; color:#184839; border:1px solid #b4cfc3; border-radius:7px; width:145px; }

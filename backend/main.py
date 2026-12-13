@@ -136,8 +136,8 @@ def create_app(path=DEFAULT_DB, dist=None):
             response,
             uuid4(),
             body.request,
-            review=body.review,
-            deep=body.deep,
+            review=body.review or bool(dist and workflow.is_live()),
+            deep=body.deep and not dist,
             profile=hosted.scoped(body.profile) if body.profile else None,
         )
 
@@ -147,7 +147,9 @@ def create_app(path=DEFAULT_DB, dist=None):
 
     @app.post("/api/research/{key}/approve")
     async def approve(key: UUID, body: Approval, request: Request, response: Response):
-        if workflow.live != bool(body.country) or (not workflow.live and body.variants):
+        if workflow.is_live() != bool(body.country) or (
+            not workflow.is_live() and body.variants
+        ):
             raise RunError(422, "Check country and variants for the current provider.")
         edits = body.model_dump(exclude={"revision"})
 
