@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager
+from contextvars import copy_context
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -10,6 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+import hosted
 import workflow
 from brief import markdown
 from runs import RunError, Runs
@@ -45,7 +48,7 @@ class Answer(Input):
 DEFAULT_DB = Path(__file__).with_name("scout.sqlite3")
 
 
-def create_app(path=DEFAULT_DB):
+def create_app(path=DEFAULT_DB, dist=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.runs = Runs(path)
@@ -55,7 +58,12 @@ def create_app(path=DEFAULT_DB):
             app.state.runs.memory.close()
             app.state.runs.db.close()
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan, openapi_url=None if dist else "/openapi.json")
+
+    @app.get("/healthz")
+    def health():
+        app.state.runs.db.execute("SELECT 1").fetchone()
+        return {"ok": True}
 
     @app.exception_handler(RunError)
     async def run_error(request: Request, exc: RunError):
@@ -68,6 +76,7 @@ def create_app(path=DEFAULT_DB):
     @app.get("/api/status")
     def status():
         return {
+            "temporary": bool(dist),
             "source": "Adzuna" if workflow.live else "Arbeitnow",
             "provider": workflow.selected() if workflow.live else None,
         }
@@ -84,7 +93,7 @@ def create_app(path=DEFAULT_DB):
     ):
         response.headers["Cache-Control"] = "no-store"
         state, version = app.state.runs.execute(
-            str(key), request, revision, review, notify, deep, profile
+            hosted.scoped(key), request, revision, review, notify, deep, profile
         )
         brief = state.get("brief")
 
@@ -129,7 +138,7 @@ def create_app(path=DEFAULT_DB):
             body.request,
             review=body.review,
             deep=body.deep,
-            profile=str(body.profile) if body.profile else None,
+            profile=hosted.scoped(body.profile) if body.profile else None,
         )
 
     @app.post("/api/research/{key}/resume")
@@ -167,7 +176,7 @@ def create_app(path=DEFAULT_DB):
                         "Could not complete the run. Refresh to check its status.",
                     )
 
-            loop.run_in_executor(None, worker)
+            loop.run_in_executor(None, copy_context().run, worker)
             while True:
                 try:
                     kind, value = await asyncio.wait_for(queue.get(), 10)
@@ -188,7 +197,9 @@ def create_app(path=DEFAULT_DB):
     def restore(key: UUID, response: Response):
         return run(response, key)
 
+    if dist:
+        hosted.install(app, dist, workflow.live)
     return app
 
 
-app = create_app()
+app = create_app(path=os.getenv("SCOUT_DB", DEFAULT_DB), dist=os.getenv("SCOUT_DIST"))

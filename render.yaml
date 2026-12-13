@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: scout-talent-market
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"

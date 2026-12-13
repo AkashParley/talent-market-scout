@@ -32,6 +32,7 @@ export type Result = ReportFields & {
   jobs: { title: string; company: string; location: string; url: string }[];
 };
 function App() {
+  const [temporary, setTemporary] = useState(false);
   const [provider, setProvider] = useState("");
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
@@ -119,6 +120,7 @@ function App() {
     fetch("/api/status")
       .then((r) => r.json())
       .then((d) => {
+        setTemporary(!!d.temporary);
         setSource(d.source);
         setProvider(
           d.provider === "groq"
@@ -228,6 +230,7 @@ function App() {
           </button>
         </nav>
       </header>
+      {temporary && <div className="demo-note">Public preview · Search German listings with keyword matching. Runs and plans are temporary. Download briefs to keep them.</div>}
       <dialog>
         <div className="row">
           <h2>How Scout works</h2>

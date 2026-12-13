@@ -195,3 +195,19 @@ the ordered links in each brief. Tracking query strings have been removed.
 Each folder includes the JSON export. The samples cover one page per search
 and salaries were usable for only five postings in each. They illustrate the
 workflow and should not be treated as citywide benchmarks.
+
+## Hosted assessment preview
+
+The Render Blueprint builds one Docker service with React, FastAPI and one
+Uvicorn worker. Select the Free plan and leave provider credentials unset.
+The image serves only the built frontend at the web root. Check /healthz,
+then open a sample, try Engineer, Berlin and review the revised plan.
+The two recorded briefs use Adzuna and Groq. Interactive hosted searches use
+Arbeitnow and keyword matching. Run locally for the full model workflow.
+
+The hosted mode uses a secure session cookie to scope run IDs and saved plans,
+limits the whole instance to 30 API submissions per minute and rejects provider
+secrets. It requires HTTPS. A new browser session loses access. SQLite files
+can disappear on sleep, restart or deploy. Export important results.
+Use synthetic inputs only. This is a public demo with no account recovery.
+For sustained production use see [capacity and rollout notes](docs/scalability.md).

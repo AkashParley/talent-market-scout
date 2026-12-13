@@ -1,0 +1,12 @@
+**
+!backend/
+!backend/*.py
+!backend/requirements.txt
+!frontend/
+!frontend/*.tsx
+!frontend/*.ts
+!frontend/*.css
+!frontend/*.json
+!frontend/index.html
+!frontend/public/
+!frontend/public/**
