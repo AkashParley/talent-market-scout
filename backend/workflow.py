@@ -1,6 +1,7 @@
 import operator
 import os
 import re
+from hashlib import sha256
 from threading import BoundedSemaphore
 from typing import Annotated, TypedDict
 
@@ -8,6 +9,7 @@ import httpx
 from dotenv import load_dotenv
 from langchain.tools import tool
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import Send, interrupt
 from pydantic import BaseModel, Field
 
@@ -42,6 +44,9 @@ class State(TypedDict, total=False):
     warning: str
     batches: Annotated[list[BatchResult], operator.add]
     market: Market
+    deep: bool
+    profile: str | None
+    remembered: bool
     review: bool
     approved: bool
     live_mode: bool
@@ -50,7 +55,17 @@ class State(TypedDict, total=False):
     brief: Brief
 
 
-def intake(s: State):
+def memory_key(s):
+    namespace = ("plans", s["profile"], "live" if live else "preview")
+    key = sha256(s["request"].strip().casefold().encode()).hexdigest()
+    return namespace, key
+
+
+def intake(s: State, runtime: Runtime):
+    if s.get("profile") and runtime.store:
+        saved = runtime.store.get(*memory_key(s))
+        if saved:
+            return {"plan": Plan.model_validate(saved.value), "remembered": True}
     if live:
         plan = (
             model()
@@ -94,9 +109,11 @@ def clarify(s: State):
     }
 
 
-def approval(s: State):
+def approval(s: State, runtime: Runtime):
     edits = interrupt({"plan": s["plan"].model_dump()})
     plan = s["plan"].model_copy(update=edits)
+    if s.get("profile") and runtime.store:
+        runtime.store.put(*memory_key(s), plan.model_dump())
     return {"plan": plan, "approved": True}
 
 
@@ -108,12 +125,16 @@ def next_step(s: State):
 
 @tool
 @shared_lookup()
-def search_jobs(title: str, location: str, country: str, days: int) -> list[dict]:
+def search_jobs(
+    title: str, location: str, country: str, days: int, page: int = 1
+) -> list[dict]:
     """Search Adzuna for one role and location within the given number of days."""
+    if not 1 <= page <= 5:
+        raise ValueError("Invalid page")
     if not re.fullmatch("[a-z]{2}", country):
         raise ValueError("Invalid country")
     response = get_jobs(
-        f"https://api.adzuna.com/v1/api/jobs/{country}/search/1",
+        f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}",
         params={
             "app_id": os.environ["ADZUNA_APP_ID"],
             "app_key": os.environ["ADZUNA_APP_KEY"],
@@ -161,6 +182,8 @@ def preview(plan):
 
 def fetch(s: State):
     p, n = s["plan"], s.get("attempts", 0)
+    jobs = []
+    extra = {}
     try:
         if live:
             days = [30, 45, 60][n]
@@ -170,16 +193,21 @@ def fetch(s: State):
                 f"variant on retries. Search last {days} days. {p.model_dump_json()}"
             )
             args = call.tool_calls[0]["args"]
-            jobs = search_jobs.invoke(
-                {
-                    "title": args["title"]
-                    if not s.get("approved") or (n and args["title"] in p.variants)
-                    else p.role,
-                    "location": p.location,
-                    "country": p.country,
-                    "days": days,
-                }
-            )
+            params = {
+                "title": args["title"]
+                if not s.get("approved") or (n and args["title"] in p.variants)
+                else p.role,
+                "location": p.location,
+                "country": p.country,
+                "days": days,
+            }
+            jobs = []
+            pages = 5 if s.get("deep") and n == 0 else 1
+            for page in range(1, pages + 1):
+                rows = search_jobs.invoke({**params, "page": page})
+                jobs.extend(rows)
+                if len(rows) < 50:
+                    break
         else:
             jobs = preview(p)
     except (
@@ -191,9 +219,13 @@ def fetch(s: State):
         TypeError,
         AttributeError,
     ):
-        return {
-            "warning": "The jobs service could not complete this search. Try again later."
-        }
+        if not jobs:
+            return {
+                "warning": "The jobs service could not complete this search. Try again later."
+            }
+        extra["warning"] = (
+            "A later jobs page failed. Results cover only the pages retrieved."
+        )
     unique = {}
     for j in s.get("jobs", []) + jobs:
         if not isinstance(j, dict) or not all(
@@ -204,7 +236,7 @@ def fetch(s: State):
         key = tuple(j[k].strip().casefold() for k in ("title", "company", "location"))
         if j["url"].startswith("https://"):
             unique[key] = j
-    return {"jobs": list(unique.values()), "attempts": n + 1}
+    return {"jobs": list(unique.values()), "attempts": n + 1, **extra}
 
 
 def route(s: State):

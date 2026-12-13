@@ -6,13 +6,13 @@ React collects the request and presents the evidence. FastAPI assigns a thread I
 
 Two conditional routes drive research. Intake checks whether the role and location are clear. After each live search, the graph checks whether it has 30 unique postings. It can expand the date window twice, from 30 to 45 to 60 days, before reporting a small sample.
 
-LangGraph’s `Send` distributes groups of up to 20 postings across three workers per run. Each posting keeps its original source number. A reducer collects the results, and the next node checks that every source appears exactly once. Python calculates the median and quartiles from individual salaries. This avoids giving a short final batch the same weight as a full batch.
+Optional deep search reads up to five initial pages. A later page failure preserves earlier results with a warning. LangGraph’s `Send` distributes groups of up to 20 postings across three workers per run. Each posting keeps its original source number. A reducer collects the results, and the next node checks that every source appears exactly once. Python calculates the median and quartiles from individual salaries. This avoids giving a short final batch the same weight as a full batch.
 
 In live mode the model chooses a search title, extracts skills and selects findings by index. Python checks skill mentions against the source text and supplies the numbers. JSON and Markdown share one validated Pydantic brief.
 
 ### Human review
 
-“Engineer, Berlin” triggers a clarification before any job search. LangGraph saves the thread in SQLite at `interrupt()`. The revised request returns via `Command(resume=...)`. The optional second pause lets the user edit the plan. Each answer must match the current checkpoint revision. A duplicate submission cannot launch the same search twice.
+“Engineer, Berlin” triggers a clarification before any job search. LangGraph saves the thread in SQLite at `interrupt()`. The revised request returns via `Command(resume=...)`. The optional second pause lets the user edit the plan. Each answer must match the current checkpoint revision. Opt-in LangGraph Store memory recalls approved edits for matching requests in the same browser profile. Reuse always requires fresh approval.
 
 ### Where the brief can mislead
 

@@ -1,3 +1,5 @@
+from langgraph.store.sqlite import SqliteStore
+
 """One process owns the graph. SQLite checkpoints survive local restarts."""
 
 import logging
@@ -41,7 +43,14 @@ class Runs:
             allowed_msgpack_modules=[(t.__module__, t.__name__) for t in types]
         )
         self.saver = SqliteSaver(self.db, serde=serde)
-        self.graph = workflow.builder.compile(checkpointer=self.saver)
+        self.memory = sqlite3.connect(
+            ":memory:" if str(path) == ":memory:" else f"{path}.plans.sqlite3",
+            check_same_thread=False,
+        )
+        self.store = SqliteStore(self.memory)
+        self.store.setup()
+        self.memory.commit()
+        self.graph = workflow.builder.compile(checkpointer=self.saver, store=self.store)
         self.admission = BoundedSemaphore(capacity + queue_size)
         self.wait_seconds = wait_seconds
         self.slots = BoundedSemaphore(capacity)
@@ -91,7 +100,16 @@ class Runs:
         except sqlite3.Error:
             log.warning("Could not compact completed run")
 
-    def execute(self, key, request=None, revision=None, review=False, notify=None):
+    def execute(
+        self,
+        key,
+        request=None,
+        revision=None,
+        review=False,
+        notify=None,
+        deep=False,
+        profile=None,
+    ):
         config = {"configurable": {"thread_id": key}, "max_concurrency": 3}
         completed = total = 0
         with self.claim(key, read_only=request is None):
@@ -121,7 +139,9 @@ class Runs:
                     "request": request,
                     "original": request,
                     "live_mode": workflow.live,
-                    "review": review,
+                    "review": review or bool(profile),
+                    "deep": deep,
+                    "profile": profile,
                 }
             try:
                 for update in self.graph.stream(data, config, stream_mode="updates"):

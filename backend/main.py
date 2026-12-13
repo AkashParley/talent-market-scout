@@ -21,6 +21,8 @@ class Input(BaseModel):
 
 class Start(Input):
     review: bool = False
+    deep: bool = False
+    profile: UUID | None = None
 
 
 Text = Annotated[
@@ -50,6 +52,7 @@ def create_app(path=DEFAULT_DB):
         try:
             yield
         finally:
+            app.state.runs.memory.close()
             app.state.runs.db.close()
 
     app = FastAPI(lifespan=lifespan)
@@ -69,10 +72,19 @@ def create_app(path=DEFAULT_DB):
             "provider": workflow.selected() if workflow.live else None,
         }
 
-    def run(response, key, request=None, revision=None, review=False, notify=None):
+    def run(
+        response,
+        key,
+        request=None,
+        revision=None,
+        review=False,
+        notify=None,
+        deep=False,
+        profile=None,
+    ):
         response.headers["Cache-Control"] = "no-store"
         state, version = app.state.runs.execute(
-            str(key), request, revision, review, notify
+            str(key), request, revision, review, notify, deep, profile
         )
         brief = state.get("brief")
 
@@ -86,6 +98,7 @@ def create_app(path=DEFAULT_DB):
             )
         return {
             "id": key,
+            "remembered": state.get("remembered", False),
             "awaiting_approval": state.get("review", False)
             and not state.get("approved")
             and not state["plan"].questions,
@@ -110,7 +123,14 @@ def create_app(path=DEFAULT_DB):
 
     @app.post("/api/research")
     def start(body: Start, response: Response):
-        return run(response, uuid4(), body.request, review=body.review)
+        return run(
+            response,
+            uuid4(),
+            body.request,
+            review=body.review,
+            deep=body.deep,
+            profile=str(body.profile) if body.profile else None,
+        )
 
     @app.post("/api/research/{key}/resume")
     def resume(key: UUID, body: Answer, response: Response):

@@ -59,8 +59,27 @@ twice. A second run may take longer if the token quota is busy. An additive stat
 batch results. The analysis node rejects duplicate or missing source IDs, then
 computes statistics once in original posting order. Approved searches stream
 batch completions when multiple batches are present. The 201-posting test
-uses controlled data because the current Adzuna adapter requests up to 50
-postings per round and makes at most three rounds.
+uses controlled data to verify three workers overlap. A separate simulated
+Adzuna test verifies 250 postings fan out to 13 batches.
+
+### Search options
+
+Expand **Search options** under the search box. Both options default to off.
+
+- **Deep search** (Adzuna only) requests up to five pages of 50 in round one.
+  A short page ends pagination. Each of the two possible broader rounds uses
+  one page. Budget up to seven listing calls before transport retries, plus
+  model calls for extraction. Availability and deduplication affect actual counts.
+  A later page failure keeps prior pages and flags partial coverage.
+- **Save and reuse approved plans** requires plan review. Approve an edited
+  plan, start a new search with the same request and enable memory again.
+  Scout preloads the saved plan for fresh approval. After clarification use
+  the revised request. Matching ignores case and surrounding whitespace.
+  LangGraph SqliteStore saves approved plans in backend/scout.sqlite3.plans.sqlite3
+  by browser profile, mode and request hash. A random localStorage identifier
+  selects the profile. Disabling memory skips lookup and saving. Existing
+  entries persist without expiry. Browser identifiers provide no authentication.
+  Keep this feature local until accounts and deletion controls are available.
 
 Pay uses non-predicted, positive local amounts with known country currency.
 Adzuna bounds are treated as annual. Only explicitly marked hourly records

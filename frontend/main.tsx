@@ -1,5 +1,5 @@
 import { Terrain } from "./Terrain";
-import { Library, remember, examples } from "./Library";
+import { Library, remember as rememberBrief, examples } from "./Library";
 import { Dashboard } from "./Dashboard";
 import {
   Compass,
@@ -27,6 +27,7 @@ export type Result = ReportFields & {
   request: string;
   plan: Plan;
   awaiting_approval: boolean;
+  remembered?: boolean;
   warning?: string;
   jobs: { title: string; company: string; location: string; url: string }[];
 };
@@ -37,6 +38,8 @@ function App() {
   const [result, setResult] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [deep, setDeep] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [review, setReview] = useState(true);
   const [steps, setSteps] = useState<string[]>([]);
   const [library, setLibrary] = useState(false);
@@ -78,7 +81,7 @@ function App() {
     }
   }
   useEffect(() => {
-    if (result?.brief) remember(result);
+    if (result?.brief) rememberBrief(result);
   }, [result]);
   const reviewing = result?.awaiting_approval;
   async function approve(plan: Plan) {
@@ -133,6 +136,11 @@ function App() {
     setBusy(true);
     setError("");
     try {
+      let profile;
+      if (!paused && remember && review) {
+        profile = localStorage.getItem("scout.profile") || crypto.randomUUID();
+        localStorage.setItem("scout.profile", profile);
+      }
       const r = await fetch(
         "/api/research" + (paused ? "/" + result!.id + "/resume" : ""),
         {
@@ -140,6 +148,8 @@ function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request: query.trim(),
+            profile,
+            deep: paused ? undefined : live && deep,
             review: paused ? undefined : review,
             revision: paused ? result?.revision : undefined,
           }),
@@ -268,7 +278,7 @@ function App() {
                 <div className="eyebrow">
                   <span />
                   {reviewing
-                    ? "Search settings"
+                    ? result?.remembered ? "Saved plan · Review before running" : "Search settings"
                     : paused
                       ? "Clarification"
                       : "Talent market research"}
@@ -354,6 +364,13 @@ function App() {
                           )}
                         </button>
                       </div>
+                      {!paused && (review || live) && (
+                        <details className="options">
+                          <summary>Search options{live && deep ? " · Deep search" : ""}{review && remember ? " · Memory on" : ""}</summary>
+                          {live && <label><input type="checkbox" checked={deep} disabled={busy} onChange={e => setDeep(e.target.checked)} /> Deep search · up to 5 initial pages, uses more quota</label>}
+                          {review && <label><input type="checkbox" checked={remember} disabled={busy} onChange={e => setRemember(e.target.checked)} /> Save and reuse approved plans for matching requests</label>}
+                        </details>
+                      )}
                     </form>
                     {home && (
                       <div className="prompts">
