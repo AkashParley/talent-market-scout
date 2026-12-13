@@ -5,3 +5,13 @@ services:
     plan: free
     healthCheckPath: /healthz
     autoDeployTrigger: "off"
+    envVars:
+      - key: SCOUT_QUOTA_URL
+        fromDatabase:
+          name: scout-quota
+          property: connectionString
+
+databases:
+  - name: scout-quota
+    plan: free
+    ipAllowList: []

@@ -56,3 +56,5 @@ uvicorn==0.56.0
 websockets==17.4
 xxhash==4.1.0
 zstandard==0.26.0
+psycopg==3.3.10
+psycopg-binary==3.3.10

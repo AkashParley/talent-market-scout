@@ -7,3 +7,4 @@ python-dotenv
 httpx
 pytest
 langgraph-checkpoint-sqlite
+psycopg[binary]
