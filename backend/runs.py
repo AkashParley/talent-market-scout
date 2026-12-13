@@ -1,17 +1,18 @@
 """One process owns the graph. SQLite checkpoints survive local restarts."""
 
-from contextlib import contextmanager
 import logging
-from math import ceil
 import sqlite3
-from threading import Lock, BoundedSemaphore
+from contextlib import contextmanager
+from math import ceil
+from threading import BoundedSemaphore, Lock
 
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
+
 import workflow
-from brief import Brief, Exchange, Insight, Notes, Advice, Outlook
-from market import Market, Evidence, BATCH_SIZE
+from brief import Advice, Brief, Exchange, Insight, Notes, Outlook
+from market import BATCH_SIZE, Evidence, Market
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ class RunError(Exception):
 
 
 class Runs:
-    def __init__(self, path, capacity=4):
+    def __init__(self, path, capacity=4, queue_size=8, wait_seconds=5):
         self.db = sqlite3.connect(path, check_same_thread=False)
         types = (
             workflow.Plan,
@@ -39,32 +40,61 @@ class Runs:
         serde = JsonPlusSerializer(
             allowed_msgpack_modules=[(t.__module__, t.__name__) for t in types]
         )
-        self.graph = workflow.builder.compile(
-            checkpointer=SqliteSaver(self.db, serde=serde)
-        )
+        self.saver = SqliteSaver(self.db, serde=serde)
+        self.graph = workflow.builder.compile(checkpointer=self.saver)
+        self.admission = BoundedSemaphore(capacity + queue_size)
+        self.wait_seconds = wait_seconds
         self.slots = BoundedSemaphore(capacity)
         self.lock = Lock()
         self.active = set()
 
     @contextmanager
-    def claim(self, key):
+    def claim(self, key, read_only=False):
         with self.lock:
             if key in self.active:
                 raise RunError(409, "This run is already processing.")
-            if not self.slots.acquire(blocking=False):
+            if not self.admission.acquire(blocking=False):
                 raise RunError(503, "Research capacity reached. Retry shortly.")
             self.active.add(key)
+        acquired = False
         try:
+            if not read_only:
+                acquired = self.slots.acquire(timeout=self.wait_seconds)
+                if not acquired:
+                    raise RunError(
+                        503, "All research slots are busy. Please retry shortly."
+                    )
             yield
         finally:
+            if acquired:
+                self.slots.release()
             with self.lock:
                 self.active.remove(key)
-                self.slots.release()
+                self.admission.release()
+
+    def compact(self, key, revision):
+        """Final SQLite snapshots are self-contained. Never prune paused runs."""
+        try:
+            with self.saver.lock, self.db:
+                self.db.execute(
+                    "DELETE FROM writes WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id<>?",
+                    (key, revision),
+                )
+                self.db.execute(
+                    "DELETE FROM checkpoints WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id<>?",
+                    (key, revision),
+                )
+                self.db.execute(
+                    "UPDATE checkpoints SET parent_checkpoint_id=NULL WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
+                    (key, revision),
+                )
+        except sqlite3.Error:
+            log.warning("Could not compact completed run")
 
     def execute(self, key, request=None, revision=None, review=False, notify=None):
         config = {"configurable": {"thread_id": key}, "max_concurrency": 3}
         completed = total = 0
-        with self.claim(key):
+        with self.claim(key, read_only=request is None):
             if revision is not None or request is None:
                 snapshot = self.graph.get_state(config)
                 if not snapshot.values:
@@ -121,12 +151,15 @@ class Runs:
                                 )
                         if "analysis" in update:
                             notify("Analysis complete. Writing the brief…")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - redact SDK exceptions at the graph boundary
                 log.error("Research failed (%s)", type(exc).__name__)
                 raise RunError(
                     502, "Research failed. Check provider configuration and retry."
                 ) from None
-            return self.result(self.graph.get_state(config))
+            state, version = self.result(self.graph.get_state(config))
+            if state.get("brief"):
+                self.compact(key, version)
+            return state, version
 
     @staticmethod
     def result(snapshot):

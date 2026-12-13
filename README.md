@@ -1,5 +1,9 @@
 # Scout
 
+![Research and recorded briefs](docs/scout-desktop.png)
+
+[Mobile preview](docs/scout-mobile.png) · [Report preview](docs/scout-report.png) · [Capacity test results](docs/scalability.md)
+
 Local prototype for talent research. Requires Node 20.20+ and Python 3.14 with uv.
 Run each block in its own terminal from the repository root.
 
@@ -115,15 +119,18 @@ flowchart TD
 - POST /api/research/{id}/resume takes request and revision from the paused
   interaction. A single owner checks the revision and executes the graph.
   Concurrent or stale answers return 409. Independent runs share four slots.
-  Saturation returns 503. The lock protects admission only, so network calls
+  Up to eight additional requests can wait for five seconds. Overload returns
+  503 for JSON requests or an error event during streaming. The lock protects admission only, so network calls
   from unrelated threads can overlap.
 - A transient provider error allows two additional transport attempts with
   backoff. Long Retry-After values stop retries. Search expansion separately
   changes the query. A failed fetch keeps earlier results and adds a warning.
 - SQLite saves requests, answers, posting data and reports in backend/scout.sqlite3.
-  New search clears the tab pointer only. Data persists until manually removed.
+  The final snapshot replaces intermediate checkpoints on completion.
+  Browser local storage keeps up to 30 completed report links with titles,
+  locations, counts and outlooks. New search clears the tab pointer only. Data persists until manually removed.
   To reset local history, stop the server and remove that database and its
-  matching WAL and SHM files. Do not share checkpoint files or run IDs.
+  matching WAL and SHM files. Clear site data to forget local links. Do not share checkpoint files or run IDs.
 - A crash during an in-flight call can require a fresh search. Requests are
   synchronous and unauthenticated. Before public hosting, enforce user ownership,
   retention limits and per-user quotas. For multiple workers, move checkpoints
@@ -147,6 +154,14 @@ Direct searches without approval still use a single JSON response.
 A disconnected client can retrieve the completed run via GET after processing
 finishes. The stream has no replay buffer. Refresh during processing can
 return a busy response. Never resend an approval to poll for a result.
+
+## Brief library
+
+Open a sample card to inspect a recorded report without calling either provider.
+The sample data in frontend/public/examples includes the matching market metrics
+and public posting references. Use the Sources view to search and page through
+postings. Select a skill, an employer or a finding to see its supporting sources.
+Only the two published examples are bundled. New searches stay local.
 
 ## Recorded live searches
 

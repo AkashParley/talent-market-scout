@@ -1,22 +1,21 @@
-from brief import Brief, Exchange, build_brief
-from market import Market, BatchResult, documents, aggregate, extract_batch
+import operator
 import os
 import re
-from typing import TypedDict, Annotated
-import operator
 from threading import BoundedSemaphore
-
+from typing import Annotated, TypedDict
 
 import httpx
-from providers import get_jobs
 from dotenv import load_dotenv
-
 from langchain.tools import tool
-from llm import selected, chat as model
-
-from langgraph.graph import START, END, StateGraph
-from langgraph.types import interrupt, Send
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send, interrupt
 from pydantic import BaseModel, Field
+
+from brief import Brief, Exchange, build_brief
+from llm import chat as model
+from llm import selected
+from market import BatchResult, Market, aggregate, documents, extract_batch
+from providers import get_jobs, shared_lookup
 
 load_dotenv()
 
@@ -60,16 +59,18 @@ def intake(s: State):
                 [
                     (
                         "system",
-                        "Extract a job search. Ask 1-3 concise questions only for missing location, "
-                        "unknown country or ambiguous role like Engineer. Otherwise questions must be empty. "
-                        "Keep location as city or region. Provide two equivalent title variants. Never ask market research questions. A specific role and city is sufficient. Software Engineer and Data Analyst are specific roles. Never request a narrower specialization for them. Only generic Engineer without a discipline needs a specialty question. Infer two-letter lowercase country from geography, such as in for India and us for Texas.",
+                        (
+                            "Extract a job search. Ask 1-3 concise questions only for missing location, "
+                            "unknown country or ambiguous role like Engineer. Otherwise questions must be empty. "
+                            "Keep location as city or region. Provide two equivalent title variants. Never ask market research questions. A specific role and city is sufficient. Software Engineer and Data Analyst are specific roles. Never request a narrower specialization for them. Only generic Engineer without a discipline needs a specialty question. Infer two-letter lowercase country from geography, such as in for India and us for Texas."
+                        ),
                     ),
                     ("human", s["request"]),
                 ]
             )
         )
     else:
-        parts = re.split(r",|\s+in\s+", s["request"], maxsplit=1, flags=re.I)
+        parts = re.split(r",|\s+in\s+", s["request"], maxsplit=1, flags=re.IGNORECASE)
         role, place = parts[0].strip(), parts[-1].strip() if len(parts) > 1 else ""
         questions = []
         if not role or role.lower() in {"engineer", "developer", "manager", "analyst"}:
@@ -106,35 +107,36 @@ def next_step(s: State):
 
 
 @tool
+@shared_lookup()
 def search_jobs(title: str, location: str, country: str, days: int) -> list[dict]:
     """Search Adzuna for one role and location within the given number of days."""
     if not re.fullmatch("[a-z]{2}", country):
         raise ValueError("Invalid country")
     response = get_jobs(
         f"https://api.adzuna.com/v1/api/jobs/{country}/search/1",
-        params=dict(
-            app_id=os.environ["ADZUNA_APP_ID"],
-            app_key=os.environ["ADZUNA_APP_KEY"],
-            what=title,
-            where=location,
-            max_days_old=days,
-            results_per_page=50,
-        ),
+        params={
+            "app_id": os.environ["ADZUNA_APP_ID"],
+            "app_key": os.environ["ADZUNA_APP_KEY"],
+            "what": title,
+            "where": location,
+            "max_days_old": days,
+            "results_per_page": 50,
+        },
         timeout=15,
     )
 
     return [
-        dict(
-            title=j["title"],
-            company=j["company"]["display_name"],
-            location=j["location"]["display_name"],
-            url=j["redirect_url"].split("?",1)[0],
-            description=j.get("description", ""),
-            created=j.get("created"),
-            minimum=j.get("salary_min"),
-            maximum=j.get("salary_max"),
-            predicted=j.get("salary_is_predicted"),
-        )
+        {
+            "title": j["title"],
+            "company": j["company"]["display_name"],
+            "location": j["location"]["display_name"],
+            "url": j["redirect_url"].split("?", 1)[0],
+            "description": j.get("description", ""),
+            "created": j.get("created"),
+            "minimum": j.get("salary_min"),
+            "maximum": j.get("salary_max"),
+            "predicted": j.get("salary_is_predicted"),
+        }
         for j in response.json()["results"]
     ]
 
@@ -143,14 +145,14 @@ def preview(plan):
     response = get_jobs("https://www.arbeitnow.com/api/job-board-api", timeout=15)
 
     return [
-        dict(
-            title=j["title"],
-            company=j["company_name"],
-            location=j["location"],
-            url=j["url"],
-            description=j["description"],
-            created=j["created_at"],
-        )
+        {
+            "title": j["title"],
+            "company": j["company_name"],
+            "location": j["location"],
+            "url": j["url"],
+            "description": j["description"],
+            "created": j["created_at"],
+        }
         for j in response.json()["data"]
         if plan.location.casefold() in j["location"].casefold()
         and plan.role.casefold() in j["title"].casefold()
@@ -169,19 +171,20 @@ def fetch(s: State):
             )
             args = call.tool_calls[0]["args"]
             jobs = search_jobs.invoke(
-                dict(
-                    title=args["title"]
+                {
+                    "title": args["title"]
                     if not s.get("approved") or (n and args["title"] in p.variants)
                     else p.role,
-                    location=p.location,
-                    country=p.country,
-                    days=days,
-                )
+                    "location": p.location,
+                    "country": p.country,
+                    "days": days,
+                }
             )
         else:
             jobs = preview(p)
     except (
         httpx.HTTPError,
+        TimeoutError,
         ValueError,
         KeyError,
         IndexError,
@@ -223,9 +226,22 @@ def dispatch(s: State):
     ] or "analysis"
 
 
+@shared_lookup(size=64, cacheable=lambda result: not result["fallback"], timeout=180)
+def live_batch(provider, items):
+    with groq_slots if provider == "groq" else extraction_slots:
+        return extract_batch(dict(items), model())
+
+
 def extract_skills(docs: dict[int, str]):
-    with groq_slots if live and selected() == "groq" else extraction_slots:
-        batch = extract_batch(docs, model() if live else None)
+    if live:
+        try:
+            batch = live_batch(selected(), tuple(docs.items()))
+        except TimeoutError:
+            batch = extract_batch(docs, None)
+            batch["fallback"] = True
+    else:
+        with extraction_slots:
+            batch = extract_batch(docs, None)
     return {"batches": [batch]}
 
 

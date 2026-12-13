@@ -76,7 +76,7 @@ export function Review({
       {titles.length > 4 && (
         <p role="alert">Keep up to four alternate titles.</p>
       )}
-      <button disabled={busy || titles.length > 4}>
+      <button className="primary" disabled={busy || titles.length > 4}>
         {busy ? "Research in progress…" : "Approve and search →"}
       </button>
     </form>

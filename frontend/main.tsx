@@ -1,27 +1,26 @@
 import { Terrain } from "./Terrain";
+import { Library, remember, examples } from "./Library";
+import { Dashboard } from "./Dashboard";
 import {
-  CodeXml,
-  ChartNoAxesColumn,
-  Layers,
-  ArrowUpRight as Open,
+  Compass,
+  ArrowRight,
+  CircleHelp,
+  X,
+  Search,
+  FolderOpen,
+  LoaderCircle,
 } from "lucide-react";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/newsreader/wght-italic.css";
 import { Review, readEvents, type Plan } from "./Review";
-import { BriefPanel, type ReportFields } from "./BriefPanel";
-import { MarketPanel, type Market } from "./MarketPanel";
+import type { ReportFields, Market } from "./report";
+
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  Radar,
-  ArrowRight,
-  ArrowUpRight,
-  Plus,
-  Search,
-  MapPin,
-} from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
 
-type Result = ReportFields & {
+export type Result = ReportFields & {
   market: Market | null;
   id: string;
   revision: string;
@@ -40,6 +39,47 @@ function App() {
   const [error, setError] = useState("");
   const [review, setReview] = useState(true);
   const [steps, setSteps] = useState<string[]>([]);
+  const [library, setLibrary] = useState(false);
+  function reset(toLibrary = false) {
+    sessionStorage.removeItem("scout.run");
+    setResult(undefined);
+    setQuery("");
+    setError("");
+    setSteps([]);
+    setLibrary(toLibrary);
+    window.scrollTo(0, 0);
+  }
+  async function open(id: string) {
+    const sample = examples.some((r) => r.id === id);
+    setBusy(true);
+    setError("");
+    try {
+      const r = await fetch(
+        sample
+          ? "/examples/" + id + ".json"
+          : "/api/research/" + encodeURIComponent(id),
+      );
+      if (!r.ok)
+        throw Error(
+          r.status === 409
+            ? "This search is still processing. Refresh shortly."
+            : "Could not recover this search.",
+        );
+      const data = await r.json();
+      setResult(data);
+      setQuery(data.request);
+      setLibrary(false);
+      sessionStorage.setItem("scout.run", id);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to open the brief.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (result?.brief) remember(result);
+  }, [result]);
   const reviewing = result?.awaiting_approval;
   async function approve(plan: Plan) {
     if (!result || busy) return;
@@ -58,6 +98,7 @@ function App() {
       const completed = await readEvents(response, (msg) =>
         setSteps((old) => [...old, msg]),
       );
+      window.scrollTo(0, 0);
       setResult(completed);
       setQuery(completed.plan.role + ", " + completed.plan.location);
       setSteps((old) => [...old, "Brief ready"]);
@@ -71,19 +112,7 @@ function App() {
   const paused = !!result?.plan.questions.length;
   useEffect(() => {
     const key = sessionStorage.getItem("scout.run");
-    if (key) {
-      setBusy(true);
-      fetch("/api/research/" + encodeURIComponent(key))
-        .then(async (r) => {
-          const data = await r.json();
-          if (!r.ok)
-            throw Error(data.detail || "Could not recover this search.");
-          setResult(data);
-          setQuery(data.request);
-        })
-        .catch((e) => setError(e.message))
-        .finally(() => setBusy(false));
-    }
+    if (key) void open(key);
     fetch("/api/status")
       .then((r) => r.json())
       .then((d) => {
@@ -99,6 +128,7 @@ function App() {
       .catch(() => setError("Backend unavailable. Refresh to retry."));
   }, []);
   async function submit() {
+    if (busy || query.trim().length < 2) return;
     setSteps([]);
     setBusy(true);
     setError("");
@@ -122,6 +152,7 @@ function App() {
             ? d.detail
             : "Check your request and retry.",
         );
+      window.scrollTo(0, 0);
       setResult(d);
       sessionStorage.setItem("scout.run", d.id);
     } catch (e) {
@@ -130,212 +161,233 @@ function App() {
       setBusy(false);
     }
   }
+  const home = !result && !library;
+  const live = source === "Adzuna";
+  const prompts = live
+    ? ["Data Analyst, Bangalore", "Engineer, Texas", "Product Manager, London"]
+    : [
+        "Software Engineer, Berlin",
+        "Developer, Berlin",
+        "Product Engineer, Berlin",
+      ];
   return (
     <>
       <header>
-        <strong>
-          <Radar size={29} /> Scout
-        </strong>
-        <span>Talent intelligence</span>
-        <button
-          disabled={busy}
-          onClick={() => {
-            sessionStorage.removeItem("scout.run");
-            setResult(undefined);
-            setSteps([]);
-            setQuery("");
-            setError("");
-          }}
-        >
-          <Plus size={16} />
-          New search
-        </button>
-      </header>
-      <main className={complete ? "dashboard" : ""}>
-        <div className="hero">
-          {!complete && <Terrain />}
-          <div className="intro">
-            <small>
-              {source === "Arbeitnow"
-                ? "Arbeitnow · Limited preview"
-                : [source, provider].filter(Boolean).join(" · ") ||
-                  "Connecting…"}
-            </small>
-            <h1>
-              {reviewing
-                ? "Review search plan"
-                : paused
-                  ? "Refine your search"
-                  : result
-                    ? result.plan.role + " · " + result.plan.location
-                    : "Who are you hiring?"}
-            </h1>
-            {!complete &&
-              (reviewing && result ? (
-                <Review
-                  key={result.revision}
-                  live={source === "Adzuna" || !!result.plan.country}
-                  plan={result.plan}
-                  busy={busy}
-                  approve={approve}
-                />
-              ) : (
-                <>
-                  {paused ? (
-                    <>
-                      {result.plan.questions.map((q) => (
-                        <p key={q}>{q}</p>
-                      ))}
-                      <p>Update the full request below with your answer.</p>
-                    </>
-                  ) : (
-                    <p>
-                      Compare hiring demand, pay and skills from real job
-                      postings.
-                    </p>
-                  )}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      submit();
-                    }}
-                  >
-                    <Search size={22} />
-                    <input
-                      aria-label="Hiring request"
-                      value={query}
-                      disabled={busy}
-                      maxLength={600}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Enter a role and location"
-                    />
-                    <button disabled={busy || query.trim().length < 2}>
-                      {busy ? "Searching…" : paused ? "Continue" : "Search"}
-                      <ArrowRight size={17} />
-                    </button>
-                  </form>
-                  {!paused && (
-                    <label className="opt">
-                      <input
-                        type="checkbox"
-                        checked={review}
-                        disabled={busy}
-                        onChange={(e) => setReview(e.target.checked)}
-                      />{" "}
-                      Review the plan before searching
-                    </label>
-                  )}
-                </>
-              ))}
-            {complete && (
-              <p>
-                Talent market brief · {result?.jobs.length} matching postings
-              </p>
-            )}
+        <nav>
+          <button className="brand" disabled={busy} onClick={() => reset()}>
+            <img src="/scout.svg" width={36} height={36} alt="" />
+            Scout
+          </button>
+          <div className="tabs">
+            <button
+              disabled={busy}
+              aria-current={!library && !complete ? "page" : undefined}
+              onClick={() => reset()}
+            >
+              <Compass />
+              Research
+            </button>
+            <button
+              disabled={busy}
+              aria-current={library || complete ? "page" : undefined}
+              onClick={() => reset(true)}
+            >
+              <FolderOpen />
+              Brief library
+            </button>
           </div>
+          <span
+            className="source"
+            title={
+              provider ? "Configured with " + provider : "Preview provider"
+            }
+          >
+            <i className={live ? "on" : ""} />
+            {live
+              ? "Adzuna · " + provider
+              : source
+                ? "Arbeitnow preview"
+                : "Connecting…"}
+          </span>
+          <button
+            className="help"
+            aria-label="How it works"
+            onClick={() => document.querySelector("dialog")?.showModal()}
+          >
+            <CircleHelp />
+          </button>
+        </nav>
+      </header>
+      <dialog>
+        <div className="row">
+          <h2>How Scout works</h2>
+          <button
+            aria-label="Close guide"
+            onClick={() => document.querySelector("dialog")?.close()}
+          >
+            <X />
+          </button>
         </div>
-        {steps.length > 0 && !complete && (
-          <ol className="events" aria-live="polite">
-            {steps.map((msg, i) => (
-              <li key={i}>{msg}</li>
-            ))}
-          </ol>
-        )}
+        <p>
+          Enter a role and location. Scout asks about missing details and gives
+          you the option to review the search plan.
+        </p>
+        <p>
+          {live
+            ? provider +
+              " interprets your request and helps identify skills in Adzuna listings. Searches use API quota. Repeated listing searches can reuse data for 15 minutes."
+            : "This preview searches a single page of mostly German listings by exact phrase. Skills are keyword matches."}
+        </p>
+        <p>
+          Each source counts once per skill. Pay recommendations require at
+          least 15 usable salaries and 25% coverage. Hiring outlook estimates
+          demand from ads. Candidate supply is unknown.
+        </p>
+        <p>
+          Up to 30 recent brief links stay in this browser. The local server
+          stores searches and reports. Use sample briefs to explore without
+          making API calls.
+        </p>
+      </dialog>
+      <main>
         {error && <p role="alert">{error}</p>}
-        {!result && (
+        {library ? (
+          <Library full open={open} busy={busy} />
+        ) : complete && result ? (
+          <Dashboard
+            key={result.id}
+            result={result}
+            back={() => reset(true)}
+            start={() => reset()}
+          />
+        ) : (
           <>
-            <h2>Try an example</h2>
-            <section className="examples">
-              {(source === "Adzuna"
-                ? [
-                    "Data Analyst, Bangalore",
-                    "Engineer, Texas",
-                    "Product Manager, London",
-                  ]
-                : [
-                    "Software Engineer, Berlin",
-                    "Developer, Berlin",
-                    "Product Engineer, Berlin",
-                  ]
-              ).map((x, i) => {
-                const Icon = [CodeXml, ChartNoAxesColumn, Layers][i];
-                return (
-                  <button
-                    key={x}
-                    disabled={busy}
-                    onClick={() => {
-                      setQuery(x);
-                      document
-                        .querySelector<HTMLInputElement>(
-                          'input[aria-label="Hiring request"]',
-                        )
-                        ?.focus();
-                    }}
-                  >
-                    <Icon />
-                    <div>
-                      {x.split(",")[0]}
-                      <aside>
-                        <MapPin size={13} />
-                        {x.split(",")[1]}
-                      </aside>
-                    </div>
-                    <Open size={17} />
-                  </button>
-                );
-              })}
-            </section>
-          </>
-        )}
-        {result && complete && (
-          <>
-            {result.warning ? (
-              <p role="alert">{result.warning}</p>
-            ) : (
-              result.jobs.length < 30 && (
-                <p>
-                  Limited evidence. Try a broader title before drawing
-                  conclusions.
-                </p>
-              )
-            )}
-            <div className="columns">
-              <BriefPanel brief={result.brief} markdown={result.markdown} />
-              {result.market && result.jobs.length > 0 && (
-                <MarketPanel
-                  key={result.id}
-                  data={result.market}
-                  total={result.jobs.length}
-                />
-              )}
-            </div>
-            {result.jobs.length > 0 && <h2>Source postings</h2>}
-            {result.jobs.map((j, i) => (
-              <a
-                id={"job-" + (i + 1)}
-                className="posting"
-                key={j.url}
-                href={j.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <div>
-                  #{i + 1} · {j.title}
-                  <aside>
-                    {j.company} · {j.location}
-                  </aside>
+            <div className={"hero " + (!home ? "secondary" : "")}>
+              <Terrain />
+              <div className="intro">
+                <div className="eyebrow">
+                  <span />
+                  {reviewing
+                    ? "Search settings"
+                    : paused
+                      ? "Clarification"
+                      : "Talent market research"}
                 </div>
-                <ArrowUpRight size={18} />
-              </a>
-            ))}
+                <h1>
+                  {reviewing ? (
+                    "Review your plan"
+                  ) : paused ? (
+                    "Refine your search"
+                  ) : (
+                    <>
+                      Who are you <em>hiring?</em>
+                    </>
+                  )}
+                </h1>
+                {reviewing && result ? (
+                  <Review
+                    key={result.revision}
+                    live={live || !!result.plan.country}
+                    plan={result.plan}
+                    busy={busy}
+                    approve={approve}
+                  />
+                ) : (
+                  <>
+                    {paused ? (
+                      <>
+                        {result.plan.questions.map((q) => (
+                          <p key={q}>{q}</p>
+                        ))}
+                        <p>Include your answers in the full request below.</p>
+                      </>
+                    ) : (
+                      <p>
+                        See who’s hiring, what they pay and which skills matter.
+                      </p>
+                    )}
+                    <form
+                      className="composer"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        submit();
+                      }}
+                    >
+                      <label className="request">
+                        <Search size={21} />
+                        <input
+                          aria-label="Hiring request"
+                          disabled={busy}
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                          maxLength={600}
+                          placeholder="Enter a role and location"
+                        />
+                      </label>
+                      <div className="row">
+                        {!paused ? (
+                          <label className="opt">
+                            <input
+                              type="checkbox"
+                              checked={review}
+                              onChange={(e) => setReview(e.target.checked)}
+                              disabled={busy}
+                            />
+                            Review plan first
+                          </label>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          className="primary"
+                          disabled={busy || query.trim().length < 2}
+                        >
+                          {busy
+                            ? "Researching…"
+                            : paused
+                              ? "Continue"
+                              : "Start research"}
+                          {busy ? (
+                            <LoaderCircle className="spin" />
+                          ) : (
+                            <ArrowRight />
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                    {home && (
+                      <div className="prompts">
+                        <span>Try</span>
+                        {prompts.slice(0, 2).map((x) => (
+                          <button
+                            key={x}
+                            disabled={busy}
+                            onClick={() => {
+                              setQuery(x);
+                              document
+                                .querySelector<HTMLInputElement>(
+                                  ".request input",
+                                )
+                                ?.focus();
+                            }}
+                          >
+                            {x}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            {busy && (
+              <div className="working" role="status">
+                <LoaderCircle className="spin" />
+                {steps.at(-1) || "Preparing research…"}
+              </div>
+            )}
+            {home && <Library full={false} open={open} busy={busy} />}
           </>
-        )}
-        {source === "Arbeitnow" && (
-          <footer>
-            <MapPin size={17} />
-            Preview searches one page of mostly German listings by exact phrase.
-            AI analysis is off.
-          </footer>
         )}
       </main>
     </>

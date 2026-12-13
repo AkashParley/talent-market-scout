@@ -1,18 +1,18 @@
 import asyncio
 import json
-from fastapi.responses import StreamingResponse
-from fastapi.encoders import jsonable_encoder
-from pydantic import StringConstraints
-from typing import Annotated
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID, uuid4
+
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from brief import markdown
-from runs import Runs, RunError
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
+
 import workflow
+from brief import markdown
+from runs import RunError, Runs
 
 
 class Input(BaseModel):
@@ -40,7 +40,10 @@ class Answer(Input):
     revision: UUID
 
 
-def create_app(path=Path(__file__).with_name("scout.sqlite3")):
+DEFAULT_DB = Path(__file__).with_name("scout.sqlite3")
+
+
+def create_app(path=DEFAULT_DB):
     @asynccontextmanager
     async def lifespan(app):
         app.state.runs = Runs(path)
@@ -53,7 +56,11 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
 
     @app.exception_handler(RunError)
     async def run_error(request: Request, exc: RunError):
-        return JSONResponse({"detail": exc.detail}, status_code=exc.status)
+        return JSONResponse(
+            {"detail": exc.detail},
+            status_code=exc.status,
+            headers={"Retry-After": "3"} if exc.status == 503 else None,
+        )
 
     @app.get("/api/status")
     def status():
@@ -77,29 +84,29 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
             brief = brief.model_copy(
                 update={"sources": [source_url(u) for u in brief.sources]}
             )
-        return dict(
-            id=key,
-            awaiting_approval=state.get("review", False)
+        return {
+            "id": key,
+            "awaiting_approval": state.get("review", False)
             and not state.get("approved")
             and not state["plan"].questions,
-            revision=version,
-            request=state["request"],
-            brief=brief,
-            markdown=markdown(brief) if brief else None,
-            plan=state["plan"],
-            attempts=state.get("attempts", 0),
-            market=state.get("market"),
-            warning=state.get("warning"),
-            jobs=[
-                dict(
-                    title=j["title"],
-                    company=j["company"],
-                    location=j["location"],
-                    url=source_url(j["url"]),
-                )
+            "revision": version,
+            "request": state["request"],
+            "brief": brief,
+            "markdown": markdown(brief) if brief else None,
+            "plan": state["plan"],
+            "attempts": state.get("attempts", 0),
+            "market": state.get("market"),
+            "warning": state.get("warning"),
+            "jobs": [
+                {
+                    "title": j["title"],
+                    "company": j["company"],
+                    "location": j["location"],
+                    "url": source_url(j["url"]),
+                }
                 for j in state.get("jobs", [])
             ],
-        )
+        }
 
     @app.post("/api/research")
     def start(body: Start, response: Response):
@@ -134,7 +141,7 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
                     publish("result", jsonable_encoder(result))
                 except RunError as exc:
                     publish("error", exc.detail)
-                except Exception:
+                except Exception:  # noqa: BLE001 - prevent provider secrets reaching the event stream
                     publish(
                         "error",
                         "Could not complete the run. Refresh to check its status.",
@@ -144,7 +151,7 @@ def create_app(path=Path(__file__).with_name("scout.sqlite3")):
             while True:
                 try:
                     kind, value = await asyncio.wait_for(queue.get(), 10)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": heartbeat\n\n"
                     continue
                 yield "data: " + json.dumps({"type": kind, "value": value}) + "\n\n"
