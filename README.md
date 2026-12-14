@@ -1,10 +1,18 @@
 # Scout
 
+[**Open the live app**](https://scout-talent-market.onrender.com/) · [**Watch the walkthrough (2:08)**](https://drive.google.com/file/d/1Rhvb1DlKc2-IEg3ccF1HzbZztCa9W_31/view) · [Design write-up](docs/writeup.md) · [Sample runs](samples/)
+
+Scout turns a hiring request into a market brief with links to the job postings behind each finding.
+
+Try **Engineer, Berlin** in the public preview to see Scout ask a clarifying question. Open either sample brief to explore recorded Groq and Adzuna results without an access code. New Groq and Adzuna searches require a private code to protect the trial quota.
+
 ![Research and recorded briefs](docs/scout-desktop.png)
 
 [Mobile preview](docs/scout-mobile.png) · [Report preview](docs/scout-report.png) · [Capacity test results](docs/scalability.md)
 
-Local prototype for talent research. Requires Node 20.20+ and Python 3.14 with uv.
+## Run locally
+
+Requires Node 20.20+ and Python 3.14 with uv.
 Run each block in its own terminal from the repository root.
 
 ```sh
